@@ -13,21 +13,57 @@ const LineClearance = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
+  
+    const formData = {
+      name,
+      dieNum,
+      gdnum,
+      dieStatus,
+    };
+  
     try {
-      await addDoc(collection(db, "dieInspection"), {
-        name,
-        dieNum,
-        gdnum,
-        dieStatus,
-        timestamp: new Date(),
+      const response = await fetch('../api/dieStatusnoMsg', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(formData),
       });
-      console.log("working");
-      // router.push("/");
+  
+      if (response.ok) {
+        console.log("Document added and email sent if necessary");
+        // Optional: redirect or perform other actions
+        // router.push("/");
+      } else {
+        console.error("Error adding document or sending email");
+      }
     } catch (error) {
-      console.error("Error adding document: ", error);
+      console.error("Error submitting form: ", error);
     }
   };
+  
+
+  // const handleSubmi = async (e) => {
+  //   e.preventDefault();
+
+  //   try {
+  //     await addDoc(collection(db, dieNum), {
+  //       name,
+  //       dieNum,
+  //       gdnum,
+  //       dieStatus,
+  //       timestamp: new Date(),
+  //     });
+  //     console.log("document added");
+  //     // router.push("/");
+
+  //     if (dieStatus.toLowerCase() === "no") { 
+  //       await sendEmail();
+  //     }
+  //   } catch (error) {
+  //     console.error("Error adding document: ", error);
+  //   }
+  // };
 
   return (
     <div className="min-h-screen flex justify-center items-center">
@@ -75,7 +111,7 @@ const LineClearance = () => {
           </div>
           <div className="mb-4">
             <label className="block text-sm font-bold mb-2" htmlFor="diestatus">
-              Die status
+              Is die good for next run?
             </label>
             <select
               id="diestatus"
@@ -87,8 +123,8 @@ const LineClearance = () => {
               <option value="" disabled>
                 Select status
               </option>
-              <option value="Good">Good</option>
-              <option value="Bad">Bad</option>
+              <option value="yes">Yes</option>
+              <option value="No">No</option>
             </select>
           </div>
           <button
