@@ -5,7 +5,7 @@ const Home = () => {
   const router = useRouter();
 
   const handleLineClearanceClick = () => {
-    router.push('./lineClearance');
+    router.push('../dieStatus');
   };
 
   return (

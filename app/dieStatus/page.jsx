@@ -1,69 +1,54 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { db } from "../../firebase";
 import { collection, addDoc } from "firebase/firestore";
+import { db } from "../../firebase";
+import axios from 'axios'
 
 const LineClearance = () => {
   const [name, setName] = useState("");
   const [gdnum, setgdnum] = useState("");
   const [dieStatus, setDiestatus] = useState("");
-  const [dieNum, setDienum] = useState('')
+  const [dieNum, setDienum] = useState("");
   const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState('');
+
+  
+
+
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-  
-    const formData = {
-      name,
-      dieNum,
-      gdnum,
-      dieStatus,
-    };
-  
+    console.log("key", process.env);
     try {
-      const response = await fetch('../api/dieStatusnoMsg', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(formData),
+      await addDoc(collection(db, dieNum), {
+        name,
+        dieNum,
+        gdnum,
+        dieStatus,
+        timestamp: new Date(),
       });
-  
-      if (response.ok) {
-        console.log("Document added and email sent if necessary");
-        // Optional: redirect or perform other actions
-        // router.push("/");
-      } else {
-        console.error("Error adding document or sending email");
+      console.log("document added");
+      // router.push("/");
+      if (dieStatus.toLowerCase() === "no") {
+        axios.post('./api')
+        .then(function (response) {
+          console.log("res",response.data);
+        })
+        .catch(function (error) {
+          console.log("error",error);
+        });
+      
       }
+
+      // if (dieStatus.toLowerCase() === "no") {
+      //   await sendEmail();
+      // }
     } catch (error) {
-      console.error("Error submitting form: ", error);
+      console.error("Error adding document: ", error);
     }
   };
-  
-
-  // const handleSubmi = async (e) => {
-  //   e.preventDefault();
-
-  //   try {
-  //     await addDoc(collection(db, dieNum), {
-  //       name,
-  //       dieNum,
-  //       gdnum,
-  //       dieStatus,
-  //       timestamp: new Date(),
-  //     });
-  //     console.log("document added");
-  //     // router.push("/");
-
-  //     if (dieStatus.toLowerCase() === "no") { 
-  //       await sendEmail();
-  //     }
-  //   } catch (error) {
-  //     console.error("Error adding document: ", error);
-  //   }
-  // };
 
   return (
     <div className="min-h-screen flex justify-center items-center">
