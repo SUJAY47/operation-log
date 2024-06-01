@@ -32,13 +32,9 @@ const LineClearance = () => {
       console.log("document added");
       // router.push("/");
       if (dieStatus.toLowerCase() === "no") {
-        axios.post('./api')
-        .then(function (response) {
-          console.log("res",response.data);
+        fetch('./api', {
+          method: 'post'
         })
-        .catch(function (error) {
-          console.log("error",error);
-        });
       
       }
 

@@ -1,24 +1,24 @@
-
 const sgMail = require('@sendgrid/mail')
 
-async function handler(req, res) {
-  if (req.method === 'POST') {
-    sgMail.setApiKey(process.env.SENDGRID_API_KEY)
-    const msg = {
-      to: 'test@example.com', // Change to your recipient
-      from: 'test@example.com', // Change to your verified sender
-      subject: 'Sending with SendGrid is Fun',
-      text: 'and easy to do anywhere, even with Node.js',
-      html: '<strong>and easy to do anywhere, even with Node.js</strong>',
-    }
-    sgMail
-      .send(msg)
-      .then(() => {
-        console.log('Email sent')
-      })
-      .catch((error) => {
-        console.error(error)
-      })
-}}
+sgMail.setApiKey(process.env.SENDGRID_API_KEY)
 
-export default handler;
+export default (req, res) => {
+  // res.status(200).json({ mail: 'value' })
+  const msg = {
+    to: 'sujay.pmna@gmail.com',
+    from: 'benecopackaging3640@gmail.com',
+    subject: 'Hey There 😀',
+    text: "message"
+  }
+  //ES6
+  sgMail.send(msg).then(
+    () => {},
+    (error) => {
+      console.error(error)
+
+      if (error.response) {
+        console.error(error.response.body)
+      }
+    }
+  )
+}
