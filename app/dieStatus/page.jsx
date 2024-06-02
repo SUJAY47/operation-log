@@ -32,15 +32,12 @@ const LineClearance = () => {
       console.log("document added");
       // router.push("/");
       if (dieStatus.toLowerCase() === "no") {
-        fetch('./api', {
-          method: 'post'
+        axios.post('./api/dieStatusAdd', {
+          body : "222"
         })
+        
       
       }
-
-      // if (dieStatus.toLowerCase() === "no") {
-      //   await sendEmail();
-      // }
     } catch (error) {
       console.error("Error adding document: ", error);
     }
@@ -49,7 +46,7 @@ const LineClearance = () => {
   return (
     <div className="min-h-screen flex justify-center items-center">
       <div className="p-10 text-gray-700">
-        <h1 className="text-3xl font-semibold mb-6">Line Clearance</h1>
+        <h1 className="text-3xl font-semibold mb-6">Add die status</h1>
         <form onSubmit={handleSubmit}>
           <div className="mb-4">
             <label className="block text-sm font-bold mb-2" htmlFor="name">

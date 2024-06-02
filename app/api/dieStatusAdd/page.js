@@ -3,12 +3,14 @@ const sgMail = require('@sendgrid/mail')
 sgMail.setApiKey(process.env.SENDGRID_API_KEY)
 
 export default (req, res) => {
-  // res.status(200).json({ mail: 'value' })
+  const dieNum = req.body;
+  
   const msg = {
     to: 'sujay.pmna@gmail.com',
     from: 'benecopackaging3640@gmail.com',
-    subject: 'Hey There 😀',
-    text: "message"
+    subject: 'Die status updated',
+    text: `The die number is: ${dieNum}`,
+    html: `<strong>The die number is: ${dieNum}</strong>`,
   }
   //ES6
   sgMail.send(msg).then(
