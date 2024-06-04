@@ -6,7 +6,7 @@ export default (req, res) => {
   const dieNum = req.body;
   
   const msg = {
-    to: 'sujay.pmna@gmail.com',
+    to: 'jithinthomasv99@gmail.com',
     from: 'benecopackaging3640@gmail.com',
     subject: 'Die status updated',
     text: `The die number is: ${dieNum}`,

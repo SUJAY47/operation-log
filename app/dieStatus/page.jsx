@@ -14,13 +14,8 @@ const LineClearance = () => {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
-  
-
-
-
   const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log("key", process.env);
     try {
       await addDoc(collection(db, dieNum), {
         name,
