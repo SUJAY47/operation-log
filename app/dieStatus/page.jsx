@@ -14,6 +14,12 @@ const LineClearance = () => {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const now = new Date();
+    const dateData = {
+      year: now.getFullYear(),
+      month: now.getMonth() + 1, // Months are 0-indexed
+      day: now.getDate(),
+    };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -24,7 +30,7 @@ const LineClearance = () => {
         gdnum,
         dieStatus,
         machineNo,
-        timestamp: new Date(),
+        dateData
       });
       console.log("document added");
       // router.push("/");

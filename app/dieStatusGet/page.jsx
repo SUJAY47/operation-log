@@ -1,13 +1,13 @@
-'use client'
-import React, { useState, useEffect } from 'react';
+"use client";
+import React, { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs } from "firebase/firestore";
 
 export default function Home() {
-  const [dieNum, setDieNum] = useState('');
+  const [dieNum, setDieNum] = useState("");
   const [postList, setPostList] = useState([]);
   const [filteredPostList, setFilteredPostList] = useState([]);
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(false);
 
   const fetchPosts = async () => {
     const collectionRef = collection(db, "Diestatus collection");
@@ -25,7 +25,7 @@ export default function Home() {
     if (dieNum) {
       const filtered = postList.filter((post) => post.dieNum === dieNum);
       setFilteredPostList(filtered);
-      setLoading(true)
+      setLoading(true);
     } else {
       setFilteredPostList(postList); // Reset to all posts if no filter is applied
     }
@@ -38,7 +38,10 @@ export default function Home() {
   return (
     <div className="flex flex-col">
       <form onSubmit={handleSubmit} className="mb-4">
-        <label htmlFor="dieNum" className="block text-sm font-medium text-gray-700">
+        <label
+          htmlFor="dieNum"
+          className="block text-sm font-medium text-gray-700"
+        >
           Die Number
         </label>
         <input
@@ -58,32 +61,58 @@ export default function Home() {
       <div className="-my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
         <div className="py-2 align-middle inline-block min-w-full sm:px-6 lg:px-8">
           <div className="shadow overflow-hidden border-b border-gray-200 sm:rounded-lg">
-          {loading ?
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Operator Name</th>
-                  <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Die Number</th>
-                  <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">GD Number</th>
-                  <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Machine Name</th>
-                  {/* <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th> */}
-                  <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Is Good for Next Run</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {filteredPostList.map((item, i) => (
-                  <tr key={i}>
-                    <td className="px-6 py-4 border border-gray-200">{item.name}</td>
-                    <td className="px-6 py-4 border border-gray-200">{item.dieNum}</td>
-                    <td className="px-6 py-4 border border-gray-200">{item.gdnum}</td>
-                    <td className="px-6 py-4 border border-gray-200">{item.machineNo}</td>
-                    {/* <td className="px-6 py-4 border border-gray-200">{item.timestamp}</td> */}
-                    <td className="px-6 py-4 border border-gray-200">{item.dieStatus}</td>
+            {loading ? (
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Operator Name
+                    </th>
+                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Die Number
+                    </th>
+                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      GD Number
+                    </th>
+                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Machine Name
+                    </th>
+                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Date
+                    </th>
+                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Is Good for Next Run
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            :''}
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {filteredPostList.map((item, i) => (
+                    <tr key={i}>
+                      <td className="px-6 py-4 border border-gray-200">
+                        {item.name}
+                      </td>
+                      <td className="px-6 py-4 border border-gray-200">
+                        {item.dieNum}
+                      </td>
+                      <td className="px-6 py-4 border border-gray-200">
+                        {item.gdnum}
+                      </td>
+                      <td className="px-6 py-4 border border-gray-200">
+                        {item.machineNo}
+                      </td>
+                      <td className="px-6 py-4 border border-gray-200">
+                        {item.dateData.day}/{item.dateData.month}/{item.dateData.year}
+                      </td>
+                      <td className="px-6 py-4 border border-gray-200">
+                        {item.dieStatus}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              ""
+            )}
           </div>
         </div>
       </div>
