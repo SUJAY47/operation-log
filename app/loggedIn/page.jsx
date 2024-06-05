@@ -1,11 +1,12 @@
-'use client'
-import { useRouter } from 'next/navigation';
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 const Home = () => {
   const router = useRouter();
 
   const handleLineClearanceClick = () => {
-    router.push('../dieStatus');
+    router.push("../dieStatus");
   };
 
   return (
@@ -19,19 +20,21 @@ const Home = () => {
             className="bg-white p-6 rounded-lg shadow-md hover:bg-gray-100 transition duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50"
             onClick={handleLineClearanceClick}
           >
-            <h2 className="text-xl font-bold">Line clearance</h2>
+            <h2 className="text-xl font-bold">Add Diestatus</h2>
+          </button>
+          <Link href="../dieStatusGet">
+            <button className="bg-white p-6 rounded-lg shadow-md hover:bg-gray-100 transition duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">
+              <h2 className="text-xl font-bold">Get DiesStatus</h2>
+            </button>
+          </Link>
+          <button className="bg-white p-6 rounded-lg shadow-md hover:bg-gray-100 transition duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">
+            <h2 className="text-xl font-bold">Pre operational checklist</h2>
           </button>
           <button className="bg-white p-6 rounded-lg shadow-md hover:bg-gray-100 transition duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">
-            <h2 className="text-xl font-bold">Line clearance 2</h2>
-          </button>
-          <button className="bg-white p-6 rounded-lg shadow-md hover:bg-gray-100 transition duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">
-            <h2 className="text-xl font-bold">Die inspection</h2>
+            <h2 className="text-xl font-bold">Line clearance and QA</h2>
           </button>
           <button className="bg-white p-6 rounded-lg shadow-md hover:bg-gray-100 transition duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">
             <h2 className="text-xl font-bold">Skid label generator</h2>
-          </button>
-          <button className="bg-white p-6 rounded-lg shadow-md hover:bg-gray-100 transition duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">
-            <h2 className="text-xl font-bold">Maintanance log</h2>
           </button>
         </div>
       </div>

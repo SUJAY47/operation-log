@@ -10,6 +10,7 @@ const LineClearance = () => {
   const [gdnum, setgdnum] = useState("");
   const [dieStatus, setDiestatus] = useState("");
   const [dieNum, setDienum] = useState("");
+  const [machineNo, setMachineno] = useState("")
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -17,22 +18,21 @@ const LineClearance = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await addDoc(collection(db, dieNum), {
+      await addDoc(collection(db, "Diestatus collection"), {
         name,
         dieNum,
         gdnum,
         dieStatus,
+        machineNo,
         timestamp: new Date(),
       });
       console.log("document added");
       // router.push("/");
-      if (dieStatus.toLowerCase() === "no") {
-        axios.post('./api/dieStatusAdd', {
-          body : "222"
-        })
-        
-      
-      }
+      // if (dieStatus.toLowerCase() === "no") {
+      //   axios.post('./api/dieStatusAdd', {
+      //     body : "222"
+      //   })
+      // }
     } catch (error) {
       console.error("Error adding document: ", error);
     }
@@ -78,6 +78,19 @@ const LineClearance = () => {
               id="gdnum"
               value={gdnum}
               onChange={(e) => setgdnum(e.target.value)}
+              className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+              required
+            />
+          </div>
+          <div className="mb-4">
+            <label className="block text-sm font-bold mb-2" htmlFor="name">
+              Machine Name
+            </label>
+            <input
+              type="text"
+              id="machineno"
+              value={machineNo}
+              onChange={(e) => setMachineno(e.target.value)}
               className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
               required
             />

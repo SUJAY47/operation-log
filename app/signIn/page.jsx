@@ -25,11 +25,6 @@ const Login = () => {
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-100">
-      <header className="w-full bg-blue-500 p-4 text-white">
-        <div className="container mx-auto flex justify-between items-center">
-          <img src="/logo.jpg" alt="Logo" className="h-14" />
-        </div>
-      </header>
       <main className="flex-grow flex items-center justify-center">
         <div className="w-full max-w-md p-8 space-y-6 bg-white shadow-md rounded-lg">
           <h2 className="text-2xl font-bold text-center">Login</h2>
@@ -76,10 +71,6 @@ const Login = () => {
           </form>
         </div>
       </main>
-
-      <footer className="w-full bg-blue-500 p-4 text-white text-center">
-        <p>&copy; 2024 Your Company</p>
-      </footer>
     </div>
   );
 };
