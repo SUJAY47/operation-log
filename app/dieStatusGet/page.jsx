@@ -72,6 +72,9 @@ export default function Home() {
                       Die Number
                     </th>
                     <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      No of sheets
+                    </th>
+                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       GD Number
                     </th>
                     <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -93,6 +96,9 @@ export default function Home() {
                       </td>
                       <td className="px-6 py-4 border border-gray-200">
                         {item.dieNum}
+                      </td>
+                      <td className="px-6 py-4 border border-gray-200">
+                        {item.noOfsheets}
                       </td>
                       <td className="px-6 py-4 border border-gray-200">
                         {item.gdnum}
