@@ -1,127 +1,157 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import { useState } from "react";
+import { collection, doc, query, getDocs } from "firebase/firestore";
 import { db } from "../../firebase";
-import { collection, getDocs } from "firebase/firestore";
 
-export default function Home() {
-  const [dieNum, setDieNum] = useState("");
-  const [postList, setPostList] = useState([]);
-  const [filteredPostList, setFilteredPostList] = useState([]);
-  const [loading, setLoading] = useState(false);
+// Define the fetchDieDetails function outside the component
+const fetchDieDetails = async (dieNum) => {
+  try {
+    // Reference the main collection
+    const mainCollectionRef = doc(db, "Diestatus collection", "Die number");
 
-  const fetchPosts = async () => {
-    const collectionRef = collection(db, "Diestatus collection");
-    const postCollectionSnapshot = await getDocs(collectionRef);
-    const fetchedPostList = postCollectionSnapshot.docs.map((doc) => ({
-      ...doc.data(),
-      id: doc.id,
-    }));
-    setPostList(fetchedPostList);
-    setFilteredPostList(fetchedPostList);
-  };
+    // Reference the dieNum subcollection under "Die number"
+    const dieNumCollectionRef = collection(mainCollectionRef, dieNum);
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
+    // Query the dieNum collection
+    const q = query(dieNumCollectionRef);
+
+    // Execute the query
+    const querySnapshot = await getDocs(q);
+
+    // Array to hold the fetched documents
+    const dieDetails = [];
+
+    // Loop through the documents and add them to the array
+    querySnapshot.forEach((doc) => {
+      dieDetails.push({ id: doc.id, ...doc.data() });
+    });
+
+    return dieDetails;
+  } catch (error) {
+    console.error("Error fetching documents: ", error);
+    return [];
+  }
+};
+
+const LineClearance = () => {
+  const [dieNum, setDienum] = useState("");
+  const [dieDetails, setDieDetails] = useState([]);
+
+  const handleFetchDetails = async () => {
     if (dieNum) {
-      const filtered = postList.filter((post) => post.dieNum === dieNum);
-      setFilteredPostList(filtered);
-      setLoading(true);
-    } else {
-      setFilteredPostList(postList); // Reset to all posts if no filter is applied
+      const details = await fetchDieDetails(dieNum); // Call the fetchDieDetails function
+      setDieDetails(details);
     }
   };
 
-  useEffect(() => {
-    fetchPosts(); // Fetch all posts on initial load
-  }, []);
+  // Helper function to format the date
+  const formatDate = (dateData) => {
+    if (!dateData) return "N/A";
+    const { day, month, year } = dateData;
+    return `${day}/${month}/${year}`;
+  };
+
+  // Calculate the sum of noOfsheets
+  const calculateTotalSheets = () => {
+    return dieDetails.reduce((total, detail) => {
+      // Convert to number and add to total, handling non-numeric values
+      const sheets = Number(detail.noOfsheets) || 0;
+      return total + sheets;
+    }, 0);
+  };
 
   return (
-    <div className="flex flex-col">
-      <form onSubmit={handleSubmit} className="mb-4">
-        <label
-          htmlFor="dieNum"
-          className="block text-sm font-medium text-gray-700"
-        >
-          Die Number
-        </label>
-        <input
-          type="text"
-          id="dieNum"
-          value={dieNum}
-          onChange={(e) => setDieNum(e.target.value)}
-          className="mt-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-        />
-        <button
-          type="submit"
-          className="mt-2 px-4 py-2 bg-blue-500 text-white font-semibold rounded-md shadow-sm hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-        >
-          Submit
-        </button>
-      </form>
-      <div className="-my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
-        <div className="py-2 align-middle inline-block min-w-full sm:px-6 lg:px-8">
-          <div className="shadow overflow-hidden border-b border-gray-200 sm:rounded-lg">
-            {loading ? (
-              <table className="min-w-full divide-y divide-gray-200">
+    <div className="min-h-screen bg-gray-100 flex flex-col items-center py-10">
+      <div className="w-full max-w-4xl bg-white rounded-lg shadow-lg p-8">
+        <h1 className="text-3xl font-bold text-gray-800 mb-6 text-center">
+          Fetch Die Details
+        </h1>
+        <div className="mb-6">
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="dienum">
+            Die Number
+          </label>
+          <div className="flex gap-4">
+            <input
+              type="text"
+              id="dienum"
+              value={dieNum}
+              onChange={(e) => setDienum(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Enter Die Number"
+              required
+            />
+            <button
+              onClick={handleFetchDetails}
+              className="px-6 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            >
+              Fetch Details
+            </button>
+          </div>
+        </div>
+
+        {/* Display the fetched details in a table */}
+        {dieDetails.length > 0 && (
+          <div className="mt-8">
+            <h2 className="text-2xl font-bold text-gray-800 mb-4">Die Details</h2>
+            <div className="overflow-x-auto">
+              <table className="min-w-full bg-white border border-gray-200 rounded-lg overflow-hidden">
                 <thead className="bg-gray-50">
                   <tr>
-                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Operator Name
-                    </th>
-                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Die Number
                     </th>
-                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      No of sheets
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Die Status
                     </th>
-                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       GD Number
                     </th>
-                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Machine Name
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Machine Number
                     </th>
-                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Operator Name
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      No of Sheets
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Date
-                    </th>
-                    <th className="px-6 py-3 border border-gray-200 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Is Good for Next Run
                     </th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {filteredPostList.map((item, i) => (
-                    <tr key={i}>
-                      <td className="px-6 py-4 border border-gray-200">
-                        {item.name}
-                      </td>
-                      <td className="px-6 py-4 border border-gray-200">
-                        {item.dieNum}
-                      </td>
-                      <td className="px-6 py-4 border border-gray-200">
-                        {item.noOfsheets}
-                      </td>
-                      <td className="px-6 py-4 border border-gray-200">
-                        {item.gdnum}
-                      </td>
-                      <td className="px-6 py-4 border border-gray-200">
-                        {item.machineNo}
-                      </td>
-                      <td className="px-6 py-4 border border-gray-200">
-                        {item.dateData.day}/{item.dateData.month}/{item.dateData.year}
-                      </td>
-                      <td className="px-6 py-4 border border-gray-200">
-                        {item.dieStatus}
+                <tbody className="divide-y divide-gray-200">
+                  {dieDetails.map((detail) => (
+                    <tr key={detail.id} className="hover:bg-gray-50 transition-colors">
+                      <td className="px-6 py-4 text-sm text-gray-700">{detail.dieNum}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{detail.dieStatus}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{detail.gdnum}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{detail.machineNo}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{detail.name}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{detail.noOfsheets}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">
+                        {formatDate(detail.dateData)}
                       </td>
                     </tr>
                   ))}
+                  {/* Sum row at the bottom */}
+                  <tr className="bg-gray-100 font-medium">
+                    <td colSpan="5" className="px-6 py-4 text-sm text-right text-gray-800 font-bold">
+                      Total Sheets:
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-800 font-bold">
+                      {calculateTotalSheets()}
+                    </td>
+                    <td className="px-6 py-4"></td>
+                  </tr>
                 </tbody>
               </table>
-            ) : (
-              ""
-            )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
-}
+};
+
+export default LineClearance;

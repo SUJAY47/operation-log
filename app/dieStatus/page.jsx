@@ -1,9 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { collection, addDoc } from "firebase/firestore";
+import { collection, doc, setDoc } from "firebase/firestore";
 import { db } from "../../firebase";
-import axios from "axios";
 
 const LineClearance = () => {
   const [name, setName] = useState("");
@@ -13,8 +12,6 @@ const LineClearance = () => {
   const [machineNo, setMachineno] = useState("");
   const [noOfsheets, setnoOfsheets] = useState("");
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState("");
   const now = new Date();
   const dateData = {
     year: now.getFullYear(),
@@ -25,7 +22,16 @@ const LineClearance = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await addDoc(collection(db, "Diestatus collection"), {
+      // Reference the main collection
+      const mainCollectionRef = doc(db, "Diestatus collection", "Die number");
+
+      // Reference the dieNum subcollection under "Die number"
+      const dieNumCollectionRef = collection(mainCollectionRef, dieNum);
+
+      // Store the details in a new document under the dieNum collection
+      const newDocRef = doc(dieNumCollectionRef); // Auto-generated document ID
+
+      await setDoc(newDocRef, {
         name,
         dieNum,
         gdnum,
@@ -34,84 +40,86 @@ const LineClearance = () => {
         dateData,
         noOfsheets,
       });
-      console.log("document added");
+
+      console.log("Details added to dieNum collection");
       router.push("/loggedIn");
-      // if (dieStatus.toLowerCase() === "no") {
-      //   axios.post('./api/dieStatusAdd', {
-      //     body : "222"
-      //   })
-      // }
     } catch (error) {
       console.error("Error adding document: ", error);
     }
   };
 
   return (
-    <div className="min-h-screen flex justify-center items-center">
-      <div className="p-10 text-gray-700">
-        <h1 className="text-3xl font-semibold mb-6">Add die status</h1>
-        <form onSubmit={handleSubmit}>
-          <div className="mb-4">
-            <label className="block text-sm font-bold mb-2" htmlFor="name">
-              Operator name
+    <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center py-10">
+      <div className="w-full max-w-4xl bg-white rounded-lg shadow-lg p-8">
+        <h1 className="text-3xl font-bold text-gray-800 mb-6 text-center">
+          Add Die Status
+        </h1>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="name">
+              Operator Name
             </label>
             <input
               type="text"
               id="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Enter Operator Name"
               required
             />
           </div>
-          <div className="mb-4">
-            <label className="block text-sm font-bold mb-2" htmlFor="name">
-              Die number
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="dienum">
+              Die Number
             </label>
             <input
               type="text"
               id="dienum"
               value={dieNum}
               onChange={(e) => setDienum(e.target.value)}
-              className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Enter Die Number"
               required
             />
           </div>
-          <div className="mb-4">
-            <label className="block text-sm font-bold mb-2" htmlFor="name">
-              Gd number
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="gdnum">
+              GD Number
             </label>
             <input
               type="text"
               id="gdnum"
               value={gdnum}
               onChange={(e) => setgdnum(e.target.value)}
-              className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Enter GD Number"
               required
             />
           </div>
-          <div className="mb-4">
-            <label className="block text-sm font-bold mb-2" htmlFor="name">
-              No of sheets
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="noOfsheets">
+              No of Sheets
             </label>
             <input
               type="text"
               id="noOfsheets"
               value={noOfsheets}
               onChange={(e) => setnoOfsheets(e.target.value)}
-              className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Enter No of Sheets"
               required
             />
           </div>
-          <div className="mb-4">
-            <label className="block text-sm font-bold mb-2" htmlFor="machineno">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="machineno">
               Machine Name
             </label>
             <select
               id="machineno"
               value={machineNo}
               onChange={(e) => setMachineno(e.target.value)}
-              className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               required
             >
               <option value="" disabled>
@@ -126,16 +134,15 @@ const LineClearance = () => {
               <option value="SD2">SD2</option>
             </select>
           </div>
-
-          <div className="mb-4">
-            <label className="block text-sm font-bold mb-2" htmlFor="diestatus">
-              Is die good for next run?
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="diestatus">
+              Is Die Good for Next Run?
             </label>
             <select
               id="diestatus"
               value={dieStatus}
               onChange={(e) => setDiestatus(e.target.value)}
-              className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               required
             >
               <option value="" disabled>
@@ -145,12 +152,14 @@ const LineClearance = () => {
               <option value="No">No</option>
             </select>
           </div>
-          <button
-            type="submit"
-            className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline"
-          >
-            Submit
-          </button>
+          <div>
+            <button
+              type="submit"
+              className="w-full px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            >
+              Submit
+            </button>
+          </div>
         </form>
       </div>
     </div>
