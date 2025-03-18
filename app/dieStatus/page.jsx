@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { collection, doc, setDoc } from "firebase/firestore";
 import { db } from "../../firebase";
+import { useAuth } from "../context/authContext/page"; // Import the useAuth hook
 
 const LineClearance = () => {
   const [name, setName] = useState("");
@@ -12,12 +13,22 @@ const LineClearance = () => {
   const [machineNo, setMachineno] = useState("");
   const [noOfsheets, setnoOfsheets] = useState("");
   const router = useRouter();
+  const { currentUser } = useAuth(); // Get the current user from the useAuth hook
   const now = new Date();
   const dateData = {
     year: now.getFullYear(),
     month: now.getMonth() + 1, // Months are 0-indexed
     day: now.getDate(),
   };
+
+  // Set the operator name when the component mounts
+  useEffect(() => {
+    if (currentUser) {
+      // Extract the username portion of the email (remove @email.com)
+      const username = currentUser.email.split("@")[0];
+      setName(username);
+    }
+  }, [currentUser]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -63,9 +74,9 @@ const LineClearance = () => {
               type="text"
               id="name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="Enter Operator Name"
+              readOnly // Make the input field non-editable
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-gray-100 cursor-not-allowed"
+              placeholder="Operator Name"
               required
             />
           </div>
