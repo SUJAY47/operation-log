@@ -25,7 +25,7 @@ const Header = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16 items-center">
           <div className="flex items-center">
-            <Link href="/" className="flex items-center">
+            <Link href="./loggedIn" className="flex items-center">
               <div className="relative h-10 w-10 mr-3">
                 {/* Replace with your actual logo */}
                 <div className="bg-blue-500 rounded-full h-10 w-10 flex items-center justify-center text-xl font-bold">

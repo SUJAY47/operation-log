@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { collection, doc, setDoc } from "firebase/firestore";
 import { db } from "../../firebase";
 import { useAuth } from "../context/authContext/page"; // Import the useAuth hook
+import Header from "../loggedIn/header/page"
+import Footer from "../loggedIn/footer/page";
 
 const LineClearance = () => {
   const [name, setName] = useState("");
@@ -60,6 +62,8 @@ const LineClearance = () => {
   };
 
   return (
+    <>
+    <Header />
     <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center py-10">
       <div className="w-full max-w-4xl bg-white rounded-lg shadow-lg p-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-6 text-center">
@@ -174,6 +178,8 @@ const LineClearance = () => {
         </form>
       </div>
     </div>
+    <Footer />
+    </>
   );
 };
 
