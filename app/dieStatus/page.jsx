@@ -46,7 +46,7 @@ const LineClearance = () => {
     
     try {
       // Reference the main collection
-      const mainCollectionRef = doc(db, "Diestatus collection", dieNum);
+      const mainCollectionRef = doc(db, "Diestatus collection main", dieNum);
       
       // Reference the versions subcollection
       const versionsCollectionRef = collection(mainCollectionRef, "versions");
@@ -97,7 +97,7 @@ const LineClearance = () => {
     
     try {
       // Reference the main collection
-      const mainCollectionRef = doc(db, "Diestatus collection", dieNum);
+      const mainCollectionRef = doc(db, "Diestatus collection main", dieNum);
 
       // Reference the versions subcollection
       const versionsCollectionRef = collection(mainCollectionRef, "versions");
@@ -250,7 +250,7 @@ const LineClearance = () => {
               <option value="No">No</option>
             </select>
           </div>
-          <div className="p-3 bg-blue-50 rounded-lg">
+          {/* <div className="p-3 bg-blue-50 rounded-lg">
             <p className="text-sm text-blue-700">
               {isLoading ? "Loading die version..." : (
                 isNewDie === "Yes" 
@@ -258,7 +258,7 @@ const LineClearance = () => {
                   : `Die Version: ${dieVer || "1"}`
               )}
             </p>
-          </div>
+          </div> */}
           <div>
             <button
               type="submit"

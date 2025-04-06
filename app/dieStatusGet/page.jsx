@@ -5,7 +5,7 @@ import { db } from "../../firebase";
 
 const fetchDieVersions = async (dieNum) => {
   try {
-    const mainCollectionRef = doc(db, "Diestatus collection", dieNum);
+    const mainCollectionRef = doc(db, "Diestatus collection main", dieNum);
     const versionsCollectionRef = collection(mainCollectionRef, "versions");
     const q = query(versionsCollectionRef);
     const querySnapshot = await getDocs(q);
