@@ -3,60 +3,79 @@ import { useState } from "react";
 import { collection, doc, query, getDocs } from "firebase/firestore";
 import { db } from "../../firebase";
 
-// Define the fetchDieDetails function outside the component
-const fetchDieDetails = async (dieNum) => {
+const fetchDieVersions = async (dieNum) => {
   try {
-    // Reference the main collection
-    const mainCollectionRef = doc(db, "Diestatus collection", "Die number");
-
-    // Reference the dieNum subcollection under "Die number"
-    const dieNumCollectionRef = collection(mainCollectionRef, dieNum);
-
-    // Query the dieNum collection
-    const q = query(dieNumCollectionRef);
-
-    // Execute the query
+    const mainCollectionRef = doc(db, "Diestatus collection", dieNum);
+    const versionsCollectionRef = collection(mainCollectionRef, "versions");
+    const q = query(versionsCollectionRef);
     const querySnapshot = await getDocs(q);
-
-    // Array to hold the fetched documents
-    const dieDetails = [];
-
-    // Loop through the documents and add them to the array
+    
+    const versionsData = [];
     querySnapshot.forEach((doc) => {
-      dieDetails.push({ id: doc.id, ...doc.data() });
+      versionsData.push({ id: doc.id, ...doc.data() });
     });
-
-    return dieDetails;
+    
+    return versionsData;
   } catch (error) {
-    console.error("Error fetching documents: ", error);
+    console.error("Error fetching versions: ", error);
     return [];
   }
 };
 
 const LineClearance = () => {
   const [dieNum, setDienum] = useState("");
-  const [dieDetails, setDieDetails] = useState([]);
+  const [allData, setAllData] = useState([]);
+  const [uniqueVersions, setUniqueVersions] = useState([]);
+  const [selectedVersion, setSelectedVersion] = useState("");
+  const [selectedVersionData, setSelectedVersionData] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleFetchDetails = async () => {
-    if (dieNum) {
-      const details = await fetchDieDetails(dieNum); // Call the fetchDieDetails function
-      setDieDetails(details);
-    }
+  const handleFetchVersions = async () => {
+    if (!dieNum) return;
+    
+    setIsLoading(true);
+    setSelectedVersion("");
+    setSelectedVersionData([]);
+    
+    const versionsData = await fetchDieVersions(dieNum);
+    // Sort all data by dieVer in ascending order initially
+    const sortedData = versionsData.sort((a, b) => 
+      parseInt(a.dieVer) - parseInt(b.dieVer)
+    );
+    setAllData(sortedData);
+    
+    // Extract unique versions
+    const unique = [...new Set(sortedData.map(item => item.dieVer))];
+    setUniqueVersions(unique);
+    
+    setIsLoading(false);
   };
 
-  // Helper function to format the date
+  const handleVersionChange = (e) => {
+    const version = e.target.value;
+    setSelectedVersion(version);
+    
+    // Filter all data for the selected version and sort by timestamp
+    const filteredData = allData
+      .filter(item => item.dieVer === version)
+      .sort((a, b) => {
+        // Assuming timestamp is a Firestore Timestamp or Date object
+        const timeA = a.timestamp instanceof Date ? a.timestamp : a.timestamp.toDate();
+        const timeB = b.timestamp instanceof Date ? b.timestamp : b.timestamp.toDate();
+        return timeA - timeB; // Ascending order
+      });
+    setSelectedVersionData(filteredData);
+  };
+
   const formatDate = (dateData) => {
     if (!dateData) return "N/A";
     const { day, month, year } = dateData;
     return `${day}/${month}/${year}`;
   };
 
-  // Calculate the sum of noOfsheets
   const calculateTotalSheets = () => {
-    return dieDetails.reduce((total, detail) => {
-      // Convert to number and add to total, handling non-numeric values
-      const sheets = Number(detail.noOfsheets) || 0;
-      return total + sheets;
+    return selectedVersionData.reduce((total, detail) => {
+      return total + (Number(detail.noOfsheets) || 0);
     }, 0);
   };
 
@@ -66,31 +85,62 @@ const LineClearance = () => {
         <h1 className="text-3xl font-bold text-gray-800 mb-6 text-center">
           Fetch Die Details
         </h1>
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="dienum">
-            Die Number
-          </label>
-          <div className="flex gap-4">
-            <input
-              type="text"
-              id="dienum"
-              value={dieNum}
-              onChange={(e) => setDienum(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="Enter Die Number"
-              required
-            />
-            <button
-              onClick={handleFetchDetails}
-              className="px-6 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            >
-              Fetch Details
-            </button>
+        
+        {/* Search Section */}
+        <div className="mb-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="dienum">
+              Die Number
+            </label>
+            <div className="flex gap-4">
+              <input
+                type="text"
+                id="dienum"
+                value={dieNum}
+                onChange={(e) => setDienum(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter Die Number"
+                required
+              />
+              <button
+                onClick={handleFetchVersions}
+                disabled={isLoading}
+                className={`px-6 py-2 ${
+                  isLoading ? "bg-gray-400" : "bg-blue-600 hover:bg-blue-700"
+                } text-white font-semibold rounded-lg`}
+              >
+                {isLoading ? "Fetching..." : "Fetch Versions"}
+              </button>
+            </div>
           </div>
+
+          {/* Version Selection */}
+          {uniqueVersions.length > 0 && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="versionSelect">
+                Select Version
+              </label>
+              <select
+                id="versionSelect"
+                value={selectedVersion}
+                onChange={handleVersionChange}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="" disabled>
+                  Select a version
+                </option>
+                {uniqueVersions.map((version) => (
+                  <option key={version} value={version}>
+                    Version {version}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
-        {/* Display the fetched details in a table */}
-        {dieDetails.length > 0 && (
+        {/* Display Selected Version Data in Table */}
+        {selectedVersionData.length > 0 && (
           <div className="mt-8">
             <h2 className="text-2xl font-bold text-gray-800 mb-4">Die Details</h2>
             <div className="overflow-x-auto">
@@ -99,6 +149,9 @@ const LineClearance = () => {
                   <tr>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Die Number
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Die Version
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Die Status
@@ -118,12 +171,16 @@ const LineClearance = () => {
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Date
                     </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Timestamp
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
-                  {dieDetails.map((detail) => (
+                  {selectedVersionData.map((detail) => (
                     <tr key={detail.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.dieNum}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{detail.dieVer}</td>
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.dieStatus}</td>
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.gdnum}</td>
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.machineNo}</td>
@@ -132,16 +189,21 @@ const LineClearance = () => {
                       <td className="px-6 py-4 text-sm text-gray-700">
                         {formatDate(detail.dateData)}
                       </td>
+                      <td className="px-6 py-4 text-sm text-gray-700">
+                        {detail.timestamp instanceof Date 
+                          ? detail.timestamp.toLocaleString() 
+                          : detail.timestamp.toDate().toLocaleString()}
+                      </td>
                     </tr>
                   ))}
-                  {/* Sum row at the bottom */}
                   <tr className="bg-gray-100 font-medium">
-                    <td colSpan="5" className="px-6 py-4 text-sm text-right text-gray-800 font-bold">
+                    <td colSpan="6" className="px-6 py-4 text-sm text-right text-gray-800 font-bold">
                       Total Sheets:
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-800 font-bold">
                       {calculateTotalSheets()}
                     </td>
+                    <td className="px-6 py-4"></td>
                     <td className="px-6 py-4"></td>
                   </tr>
                 </tbody>

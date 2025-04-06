@@ -1,11 +1,9 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { collection, doc, setDoc } from "firebase/firestore";
+import { collection, doc, setDoc, getDocs, query, orderBy, limit } from "firebase/firestore";
 import { db } from "../../firebase";
 import { useAuth } from "../context/authContext/page"; // Import the useAuth hook
-import Header from "../loggedIn/header/page"
-import Footer from "../loggedIn/footer/page";
 
 const LineClearance = () => {
   const [name, setName] = useState("");
@@ -14,6 +12,9 @@ const LineClearance = () => {
   const [dieNum, setDienum] = useState("");
   const [machineNo, setMachineno] = useState("");
   const [noOfsheets, setnoOfsheets] = useState("");
+  const [isNewDie, setIsNewDie] = useState("No"); // Default value "No"
+  const [dieVer, setDiever] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
   const { currentUser } = useAuth(); // Get the current user from the useAuth hook
   const now = new Date();
@@ -23,7 +24,6 @@ const LineClearance = () => {
     day: now.getDate(),
   };
 
-  // Set the operator name when the component mounts
   useEffect(() => {
     if (currentUser) {
       // Extract the username portion of the email (remove @email.com)
@@ -32,19 +32,78 @@ const LineClearance = () => {
     }
   }, [currentUser]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  // Update dieVer when isNewDie or dieNum changes
+  useEffect(() => {
+    if (dieNum) {
+      getHighestDieVersion();
+    }
+  }, [dieNum]);
+
+  // Function to get the highest die version from Firestore
+  const getHighestDieVersion = async () => {
+    if (!dieNum) return; // Don't proceed if dieNum is empty
+    setIsLoading(true);
+    
     try {
       // Reference the main collection
-      const mainCollectionRef = doc(db, "Diestatus collection", "Die number");
+      const mainCollectionRef = doc(db, "Diestatus collection", dieNum);
+      
+      // Reference the versions subcollection
+      const versionsCollectionRef = collection(mainCollectionRef, "versions");
+      
+      // Query to get documents ordered by dieVer in descending order and limit to 1
+      const q = query(versionsCollectionRef, orderBy("dieVer", "desc"), limit(1));
+      const querySnapshot = await getDocs(q);
+      
+      if (querySnapshot.empty) {
+        // No documents found, set dieVer to "1"
+        setDiever("1");
+        console.log("No existing die versions found. Setting to 1.");
+      } else {
+        // Get the highest dieVer
+        const highestDoc = querySnapshot.docs[0];
+        const currentHighest = highestDoc.data().dieVer;
+        
+        if (isNewDie === "Yes") {
+          // If it's a new die, increment the version
+          const nextVersion = (parseInt(currentHighest) + 1).toString();
+          setDiever(nextVersion);
+          console.log(`Found highest die version: ${currentHighest}. Incrementing to ${nextVersion}`);
+        } else {
+          // If not a new die, use the current version
+          setDiever(currentHighest);
+          console.log(`Found highest die version: ${currentHighest}`);
+        }
+      }
+    } catch (error) {
+      console.error("Error getting die version: ", error);
+      // Default to "1" in case of errors
+      setDiever("1");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-      // Reference the dieNum subcollection under "Die number"
-      const dieNumCollectionRef = collection(mainCollectionRef, dieNum);
+  // Re-fetch the highest version when isNewDie changes
+  useEffect(() => {
+    if (dieNum) {
+      getHighestDieVersion();
+    }
+  }, [isNewDie]);
 
-      // Store the details in a new document under the dieNum collection
-      const newDocRef = doc(dieNumCollectionRef); // Auto-generated document ID
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsLoading(true);
+    
+    try {
+      // Reference the main collection
+      const mainCollectionRef = doc(db, "Diestatus collection", dieNum);
 
-      await setDoc(newDocRef, {
+      // Reference the versions subcollection
+      const versionsCollectionRef = collection(mainCollectionRef, "versions");
+
+      // Create the data object
+      const docData = {
         name,
         dieNum,
         gdnum,
@@ -52,18 +111,26 @@ const LineClearance = () => {
         machineNo,
         dateData,
         noOfsheets,
-      });
+        dieVer, // Use the dieVer state which is already set correctly
+        isNewDie,
+        timestamp: new Date()
+      };
 
-      console.log("Details added to dieNum collection");
+      // Create a new document in the versions collection
+      const versionDocRef = doc(versionsCollectionRef);
+      await setDoc(versionDocRef, docData);
+
+      console.log("Details added successfully");
       router.push("/loggedIn");
     } catch (error) {
       console.error("Error adding document: ", error);
+      alert("Error submitting form. Please try again.");
+    } finally {
+      setIsLoading(false);
     }
   };
 
   return (
-    <>
-    <Header />
     <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center py-10">
       <div className="w-full max-w-4xl bg-white rounded-lg shadow-lg p-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-6 text-center">
@@ -89,7 +156,7 @@ const LineClearance = () => {
               Die Number
             </label>
             <input
-              type="text"
+              type="number"
               id="dienum"
               value={dieNum}
               onChange={(e) => setDienum(e.target.value)}
@@ -97,6 +164,22 @@ const LineClearance = () => {
               placeholder="Enter Die Number"
               required
             />
+          </div>
+          {/* Field for "Is this new die?" */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="isNewDie">
+              Is this new die?
+            </label>
+            <select
+              id="isNewDie"
+              value={isNewDie}
+              onChange={(e) => setIsNewDie(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              required
+            >
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
+            </select>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="gdnum">
@@ -167,19 +250,29 @@ const LineClearance = () => {
               <option value="No">No</option>
             </select>
           </div>
+          <div className="p-3 bg-blue-50 rounded-lg">
+            <p className="text-sm text-blue-700">
+              {isLoading ? "Loading die version..." : (
+                isNewDie === "Yes" 
+                  ? `New Die Version: ${dieVer} (incremented from previous version)` 
+                  : `Die Version: ${dieVer || "1"}`
+              )}
+            </p>
+          </div>
           <div>
             <button
               type="submit"
-              className="w-full px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+              disabled={isLoading}
+              className={`w-full px-6 py-3 ${
+                isLoading ? "bg-gray-400" : "bg-blue-600 hover:bg-blue-700"
+              } text-white font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2`}
             >
-              Submit
+              {isLoading ? "Submitting..." : "Submit"}
             </button>
           </div>
         </form>
       </div>
     </div>
-    <Footer />
-    </>
   );
 };
 
