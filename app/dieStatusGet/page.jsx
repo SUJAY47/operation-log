@@ -29,6 +29,8 @@ const LineClearance = () => {
   const [selectedVersion, setSelectedVersion] = useState("");
   const [selectedVersionData, setSelectedVersionData] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [dieCompany, setDieCompany] = useState("");
+  const [manufacturingDate, setManufacturingDate] = useState("");
 
   const handleFetchVersions = async () => {
     if (!dieNum) return;
@@ -36,6 +38,8 @@ const LineClearance = () => {
     setIsLoading(true);
     setSelectedVersion("");
     setSelectedVersionData([]);
+    setDieCompany("");
+    setManufacturingDate("");
     
     const versionsData = await fetchDieVersions(dieNum);
     // Sort all data by dieVer in ascending order initially
@@ -65,6 +69,33 @@ const LineClearance = () => {
         return timeA - timeB; // Ascending order
       });
     setSelectedVersionData(filteredData);
+    
+    // Get die company and manufacturing date from the first item in the SELECTED version
+    // This now uses the selected version's first entry instead of always using version 1
+    if (filteredData.length > 0) {
+      // Get the first entry of the selected version (earliest timestamp)
+      const firstEntry = filteredData[0];
+      
+      // Check if it has company and date info
+      if (firstEntry.dieCompany && firstEntry.manufacturingDate) {
+        setDieCompany(firstEntry.dieCompany);
+        setManufacturingDate(firstEntry.manufacturingDate);
+      } else {
+        // If first entry doesn't have info, try to find any entry that does
+        const dieInfoEntry = filteredData.find(item => item.dieCompany && item.manufacturingDate);
+        
+        if (dieInfoEntry) {
+          setDieCompany(dieInfoEntry.dieCompany);
+          setManufacturingDate(dieInfoEntry.manufacturingDate);
+        } else {
+          setDieCompany("Not Available");
+          setManufacturingDate("Not Available");
+        }
+      }
+    } else {
+      setDieCompany("Not Available");
+      setManufacturingDate("Not Available");
+    }
   };
 
   const formatDate = (dateData) => {
@@ -81,7 +112,7 @@ const LineClearance = () => {
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col items-center py-10">
-      <div className="w-full max-w-4xl bg-white rounded-lg shadow-lg p-8">
+      <div className="w-full max-w-6xl bg-white rounded-lg shadow-lg p-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-6 text-center">
           Fetch Die Details
         </h1>
@@ -143,6 +174,19 @@ const LineClearance = () => {
         {selectedVersionData.length > 0 && (
           <div className="mt-8">
             <h2 className="text-2xl font-bold text-gray-800 mb-4">Die Details</h2>
+            
+            {/* Die Company and Manufacturing Date Information */}
+            <div className="bg-blue-50 p-4 mb-4 rounded-lg border border-blue-200 flex flex-wrap gap-8">
+              <div>
+                <span className="text-sm font-medium text-gray-700">Die Manufacturer:</span>
+                <span className="ml-2 text-sm font-bold text-gray-900">{dieCompany}</span>
+              </div>
+              <div>
+                <span className="text-sm font-medium text-gray-700">Manufacturing Date:</span>
+                <span className="ml-2 text-sm font-bold text-gray-900">{manufacturingDate}</span>
+              </div>
+            </div>
+            
             <div className="overflow-x-auto">
               <table className="min-w-full bg-white border border-gray-200 rounded-lg overflow-hidden">
                 <thead className="bg-gray-50">
@@ -154,7 +198,7 @@ const LineClearance = () => {
                       Die Version
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Die Status
+                      Is the die good<br/> for next run
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       GD Number
@@ -169,10 +213,7 @@ const LineClearance = () => {
                       No of Sheets
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Date
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Timestamp
+                      Date and time
                     </th>
                   </tr>
                 </thead>
@@ -187,27 +228,22 @@ const LineClearance = () => {
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.name}</td>
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.noOfsheets}</td>
                       <td className="px-6 py-4 text-sm text-gray-700">
-                        {formatDate(detail.dateData)}
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-700">
                         {detail.timestamp instanceof Date 
                           ? detail.timestamp.toLocaleString() 
                           : detail.timestamp.toDate().toLocaleString()}
                       </td>
                     </tr>
                   ))}
-                  <tr className="bg-gray-100 font-medium">
-                    <td colSpan="6" className="px-6 py-4 text-sm text-right text-gray-800 font-bold">
-                      Total Sheets:
-                    </td>
-                    <td className="px-6 py-4 text-sm text-gray-800 font-bold">
-                      {calculateTotalSheets()}
-                    </td>
-                    <td className="px-6 py-4"></td>
-                    <td className="px-6 py-4"></td>
-                  </tr>
                 </tbody>
               </table>
+              
+              {/* Total Sheets at bottom left with enhanced styling */}
+              <div className="mt-4 mb-2 inline-block bg-yellow-100 border-l-4 border-yellow-500 rounded-md px-4 py-2 shadow-sm">
+                <div className="flex items-center">
+                  <span className="text-base font-semibold text-gray-800">Total Sheets:</span>
+                  <span className="ml-2 text-lg font-bold text-blue-700">{calculateTotalSheets()}</span>
+                </div>
+              </div>
             </div>
           </div>
         )}

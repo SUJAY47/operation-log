@@ -15,6 +15,8 @@ const LineClearance = () => {
   const [isNewDie, setIsNewDie] = useState("No"); // Default value "No"
   const [dieVer, setDiever] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [dieCompany, setDieCompany] = useState(""); // New state for die company name
+  const [manufacturingDate, setManufacturingDate] = useState(""); // New state for manufacturing date
   const router = useRouter();
   const { currentUser } = useAuth(); // Get the current user from the useAuth hook
   const now = new Date();
@@ -116,6 +118,12 @@ const LineClearance = () => {
         timestamp: new Date()
       };
 
+      // Add new die information if it's a new die
+      if (isNewDie === "Yes") {
+        docData.dieCompany = dieCompany;
+        docData.manufacturingDate = manufacturingDate;
+      }
+
       // Create a new document in the versions collection
       const versionDocRef = doc(versionsCollectionRef);
       await setDoc(versionDocRef, docData);
@@ -129,6 +137,11 @@ const LineClearance = () => {
       setIsLoading(false);
     }
   };
+
+  // Log state changes for debugging
+  useEffect(() => {
+    console.log("isNewDie changed to:", isNewDie);
+  }, [isNewDie]);
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center py-10">
@@ -173,7 +186,10 @@ const LineClearance = () => {
             <select
               id="isNewDie"
               value={isNewDie}
-              onChange={(e) => setIsNewDie(e.target.value)}
+              onChange={(e) => {
+                console.log("Select changed to:", e.target.value);
+                setIsNewDie(e.target.value);
+              }}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               required
             >
@@ -181,6 +197,41 @@ const LineClearance = () => {
               <option value="Yes">Yes</option>
             </select>
           </div>
+          
+          {/* Conditional fields that appear only when isNewDie is "Yes" - Now with more debugging */}
+          {isNewDie === "Yes" && (
+            <div className="space-y-6 p-4 border border-blue-200 rounded-lg bg-blue-50">
+              <div className="text-sm text-blue-700 mb-2">New Die Information</div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="dieCompany">
+                  Die Company Name
+                </label>
+                <input
+                  type="text"
+                  id="dieCompany"
+                  value={dieCompany}
+                  onChange={(e) => setDieCompany(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="Enter Die Company Name"
+                  required={isNewDie === "Yes"}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="manufacturingDate">
+                  Manufacturing Date
+                </label>
+                <input
+                  type="date"
+                  id="manufacturingDate"
+                  value={manufacturingDate}
+                  onChange={(e) => setManufacturingDate(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  required={isNewDie === "Yes"}
+                />
+              </div>
+            </div>
+          )}
+          
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="gdnum">
               GD Number
@@ -250,15 +301,6 @@ const LineClearance = () => {
               <option value="No">No</option>
             </select>
           </div>
-          {/* <div className="p-3 bg-blue-50 rounded-lg">
-            <p className="text-sm text-blue-700">
-              {isLoading ? "Loading die version..." : (
-                isNewDie === "Yes" 
-                  ? `New Die Version: ${dieVer} (incremented from previous version)` 
-                  : `Die Version: ${dieVer || "1"}`
-              )}
-            </p>
-          </div> */}
           <div>
             <button
               type="submit"
