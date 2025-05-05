@@ -17,6 +17,7 @@ const LineClearance = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [dieCompany, setDieCompany] = useState(""); // New state for die company name
   const [manufacturingDate, setManufacturingDate] = useState(""); // New state for manufacturing date
+  const [remarks, setRemarks] = useState(""); // New state for remarks
   const router = useRouter();
   const { currentUser } = useAuth(); // Get the current user from the useAuth hook
   const now = new Date();
@@ -115,6 +116,7 @@ const LineClearance = () => {
         noOfsheets,
         dieVer, // Use the dieVer state which is already set correctly
         isNewDie,
+        remarks, // Add remarks to the document data
         timestamp: new Date()
       };
 
@@ -206,15 +208,18 @@ const LineClearance = () => {
                 <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="dieCompany">
                   Die Company Name
                 </label>
-                <input
-                  type="text"
+                <select
                   id="dieCompany"
                   value={dieCompany}
                   onChange={(e) => setDieCompany(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Enter Die Company Name"
                   required={isNewDie === "Yes"}
-                />
+                >
+                  <option value="" disabled>Select a company</option>
+                  <option value="Cut a die">Cut a die</option>
+                  <option value="Marbach">Marbach</option>
+                  <option value="DC">DC</option>
+                </select>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="manufacturingDate">
@@ -227,6 +232,19 @@ const LineClearance = () => {
                   onChange={(e) => setManufacturingDate(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   required={isNewDie === "Yes"}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="remarks">
+                  Remarks
+                </label>
+                <textarea
+                  id="remarks"
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="Enter any additional remarks or comments"
+                  rows="3"
                 />
               </div>
             </div>
@@ -301,6 +319,7 @@ const LineClearance = () => {
               <option value="No">No</option>
             </select>
           </div>
+
           <div>
             <button
               type="submit"

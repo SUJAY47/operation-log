@@ -31,6 +31,7 @@ const LineClearance = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [dieCompany, setDieCompany] = useState("");
   const [manufacturingDate, setManufacturingDate] = useState("");
+  const [remarks, setRemarks] = useState(""); // New state for remarks
 
   const handleFetchVersions = async () => {
     if (!dieNum) return;
@@ -40,6 +41,7 @@ const LineClearance = () => {
     setSelectedVersionData([]);
     setDieCompany("");
     setManufacturingDate("");
+    setRemarks(""); // Reset remarks
     
     const versionsData = await fetchDieVersions(dieNum);
     // Sort all data by dieVer in ascending order initially
@@ -70,16 +72,17 @@ const LineClearance = () => {
       });
     setSelectedVersionData(filteredData);
     
-    // Get die company and manufacturing date from the first item in the SELECTED version
-    // This now uses the selected version's first entry instead of always using version 1
+    // Get die company, manufacturing date, and remarks from the first item in the SELECTED version
     if (filteredData.length > 0) {
       // Get the first entry of the selected version (earliest timestamp)
       const firstEntry = filteredData[0];
       
-      // Check if it has company and date info
+      // Check if it has company, date info, and remarks
       if (firstEntry.dieCompany && firstEntry.manufacturingDate) {
         setDieCompany(firstEntry.dieCompany);
         setManufacturingDate(firstEntry.manufacturingDate);
+        // Set remarks if available, otherwise "Not Available"
+        setRemarks(firstEntry.remarks || "Not Available");
       } else {
         // If first entry doesn't have info, try to find any entry that does
         const dieInfoEntry = filteredData.find(item => item.dieCompany && item.manufacturingDate);
@@ -87,14 +90,17 @@ const LineClearance = () => {
         if (dieInfoEntry) {
           setDieCompany(dieInfoEntry.dieCompany);
           setManufacturingDate(dieInfoEntry.manufacturingDate);
+          setRemarks(dieInfoEntry.remarks || "Not Available");
         } else {
           setDieCompany("Not Available");
           setManufacturingDate("Not Available");
+          setRemarks("Not Available");
         }
       }
     } else {
       setDieCompany("Not Available");
       setManufacturingDate("Not Available");
+      setRemarks("Not Available");
     }
   };
 
@@ -175,15 +181,21 @@ const LineClearance = () => {
           <div className="mt-8">
             <h2 className="text-2xl font-bold text-gray-800 mb-4">Die Details</h2>
             
-            {/* Die Company and Manufacturing Date Information */}
-            <div className="bg-blue-50 p-4 mb-4 rounded-lg border border-blue-200 flex flex-wrap gap-8">
-              <div>
-                <span className="text-sm font-medium text-gray-700">Die Manufacturer:</span>
-                <span className="ml-2 text-sm font-bold text-gray-900">{dieCompany}</span>
-              </div>
-              <div>
-                <span className="text-sm font-medium text-gray-700">Manufacturing Date:</span>
-                <span className="ml-2 text-sm font-bold text-gray-900">{manufacturingDate}</span>
+            {/* Die Company, Manufacturing Date, and Remarks Information */}
+            <div className="bg-blue-50 p-4 mb-4 rounded-lg border border-blue-200">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div>
+                  <span className="text-sm font-medium text-gray-700">Die Manufacturer:</span>
+                  <span className="ml-2 text-sm font-bold text-gray-900">{dieCompany}</span>
+                </div>
+                <div>
+                  <span className="text-sm font-medium text-gray-700">Manufacturing Date:</span>
+                  <span className="ml-2 text-sm font-bold text-gray-900">{manufacturingDate}</span>
+                </div>
+                <div>
+                  <span className="text-sm font-medium text-gray-700">Remarks:</span>
+                  <span className="ml-2 text-sm font-bold text-gray-900">{remarks}</span>
+                </div>
               </div>
             </div>
             
