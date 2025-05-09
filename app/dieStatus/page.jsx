@@ -17,7 +17,8 @@ const LineClearance = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [dieCompany, setDieCompany] = useState(""); // New state for die company name
   const [manufacturingDate, setManufacturingDate] = useState(""); // New state for manufacturing date
-  const [remarks, setRemarks] = useState(""); // New state for remarks
+  const [remarks, setRemarks] = useState(""); // State for remarks (for new dies)
+  const [notes, setNotes] = useState(""); // New state for general notes
   const router = useRouter();
   const { currentUser } = useAuth(); // Get the current user from the useAuth hook
   const now = new Date();
@@ -116,7 +117,7 @@ const LineClearance = () => {
         noOfsheets,
         dieVer, // Use the dieVer state which is already set correctly
         isNewDie,
-        remarks, // Add remarks to the document data
+        notes, // Add general notes to the document data
         timestamp: new Date()
       };
 
@@ -124,6 +125,7 @@ const LineClearance = () => {
       if (isNewDie === "Yes") {
         docData.dieCompany = dieCompany;
         docData.manufacturingDate = manufacturingDate;
+        docData.remarks = remarks; // Add remarks only for new dies
       }
 
       // Create a new document in the versions collection
@@ -200,7 +202,7 @@ const LineClearance = () => {
             </select>
           </div>
           
-          {/* Conditional fields that appear only when isNewDie is "Yes" - Now with more debugging */}
+          {/* Conditional fields that appear only when isNewDie is "Yes" */}
           {isNewDie === "Yes" && (
             <div className="space-y-6 p-4 border border-blue-200 rounded-lg bg-blue-50">
               <div className="text-sm text-blue-700 mb-2">New Die Information</div>
@@ -243,7 +245,7 @@ const LineClearance = () => {
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Enter any additional remarks or comments"
+                  placeholder="Enter any remarks about the new die"
                   rows="3"
                 />
               </div>
@@ -318,6 +320,21 @@ const LineClearance = () => {
               <option value="yes">Yes</option>
               <option value="No">No</option>
             </select>
+          </div>
+
+          {/* Notes field that's always shown */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="notes">
+              Notes
+            </label>
+            <textarea
+              id="notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Enter any additional notes about this die"
+              rows="3"
+            />
           </div>
 
           <div>

@@ -31,7 +31,8 @@ const LineClearance = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [dieCompany, setDieCompany] = useState("");
   const [manufacturingDate, setManufacturingDate] = useState("");
-  const [remarks, setRemarks] = useState(""); // New state for remarks
+  const [remarks, setRemarks] = useState(""); // State for remarks (for new dies)
+  const [notes, setNotes] = useState(""); // New state for general notes
 
   const handleFetchVersions = async () => {
     if (!dieNum) return;
@@ -42,6 +43,7 @@ const LineClearance = () => {
     setDieCompany("");
     setManufacturingDate("");
     setRemarks(""); // Reset remarks
+    setNotes(""); // Reset notes
     
     const versionsData = await fetchDieVersions(dieNum);
     // Sort all data by dieVer in ascending order initially
@@ -72,12 +74,12 @@ const LineClearance = () => {
       });
     setSelectedVersionData(filteredData);
     
-    // Get die company, manufacturing date, and remarks from the first item in the SELECTED version
+    // Get die company, manufacturing date, remarks, and notes from the first item in the SELECTED version
     if (filteredData.length > 0) {
       // Get the first entry of the selected version (earliest timestamp)
       const firstEntry = filteredData[0];
       
-      // Check if it has company, date info, and remarks
+      // Check if it has company, date info, remarks, and notes
       if (firstEntry.dieCompany && firstEntry.manufacturingDate) {
         setDieCompany(firstEntry.dieCompany);
         setManufacturingDate(firstEntry.manufacturingDate);
@@ -97,10 +99,15 @@ const LineClearance = () => {
           setRemarks("Not Available");
         }
       }
+      
+      // Set the latest notes (from the most recent entry)
+      const latestEntry = filteredData[filteredData.length - 1];
+      setNotes(latestEntry.notes || "No notes available");
     } else {
       setDieCompany("Not Available");
       setManufacturingDate("Not Available");
       setRemarks("Not Available");
+      setNotes("No notes available");
     }
   };
 
@@ -227,6 +234,9 @@ const LineClearance = () => {
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Date and time
                     </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Notes
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
@@ -243,6 +253,9 @@ const LineClearance = () => {
                         {detail.timestamp instanceof Date 
                           ? detail.timestamp.toLocaleString() 
                           : detail.timestamp.toDate().toLocaleString()}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-700 max-w-xs truncate">
+                        {detail.notes || "No notes"}
                       </td>
                     </tr>
                   ))}
