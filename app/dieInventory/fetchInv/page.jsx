@@ -54,11 +54,11 @@ export default function FetchInventoryPage() {
           <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="mb-8">
               <button
-                onClick={() => router.push('/loggedIn')}
+                onClick={() => router.push('/dieInventory')}
                 className="inline-flex items-center text-blue-600 hover:text-blue-900"
               >
                 <ArrowLeftIcon className="h-5 w-5 mr-2" />
-                Back to Home page
+                Back to Inventory Management
               </button>
             </div>
             
@@ -79,7 +79,8 @@ export default function FetchInventoryPage() {
                         placeholder="Enter Die Number"
                         value={dieNumber}
                         onChange={(e) => setDieNumber(e.target.value)}
-                        className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 sm:text-sm border-gray-300 rounded-md"
+                        className="w-full px-10 py-2 bg-gray-50 border text-gray-900 text-sm rounded-lg
+                        transition-colors duration-200"
                       />
                     </div>
                     <button
