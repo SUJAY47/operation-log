@@ -49,6 +49,16 @@ export default function DieInventoryPage() {
                 </p>
               </button>
             </Link>
+            <Link href="/dieInventory/viewAllinv">
+              <button
+                className="w-full h-40 bg-gray-100 text-gray-800 p-6 rounded-lg shadow-md hover:bg-gray-200 transition duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-gray-200 focus:ring-opacity-50 flex flex-col items-center justify-center"
+              >
+                <h2 className="text-2xl font-bold text-center">Library</h2>
+                <p className="mt-2 text-gray-500 text-center">
+                  To view whole inventory
+                </p>
+              </button>
+            </Link>
           </div>
         </div>
       </div>

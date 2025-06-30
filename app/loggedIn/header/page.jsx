@@ -11,6 +11,9 @@ const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const router = useRouter();
 
+  // Check if current user is the admin
+  const isAdmin = currentUser?.email === "sujay@diecutting.com";
+
   const handleLogout = async () => {
     try {
       await signOut(auth);
@@ -38,20 +41,21 @@ const Header = () => {
 
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center space-x-4">
-            {/* <Link href="/" className="px-3 py-2 rounded-md hover:bg-gray-700">
-              Home
-            </Link>
-            <Link href="/about" className="px-3 py-2 rounded-md hover:bg-gray-700">
-              About
-            </Link>
-            <Link href="/contact" className="px-3 py-2 rounded-md hover:bg-gray-700">
-              Contact
-            </Link> */}
+            {/* Protected Dashboard Link - Only visible to admin */}
+            {isAdmin && (
+              <Link 
+                href="/dashBoard" 
+                className="px-3 py-2 rounded-md hover:bg-gray-700 bg-blue-600 hover:bg-blue-700 transition-colors font-medium"
+              >
+                Dashboard
+              </Link>
+            )}
             
             {currentUser ? (
               <div className="flex items-center space-x-4">
                 <span className="text-gray-300">
                   Hello, {currentUser.displayName || currentUser.email.split('@')[0]}
+                  {isAdmin && <span className="ml-1 text-xs bg-yellow-500 text-black px-2 py-1 rounded-full">Admin</span>}
                 </span>
                 <button
                   onClick={handleLogout}
@@ -106,6 +110,17 @@ const Header = () => {
         {/* Mobile Navigation */}
         {isMenuOpen && (
           <div className="md:hidden py-3 space-y-1">
+            {/* Protected Dashboard Link for Mobile - Only visible to admin */}
+            {isAdmin && (
+              <Link
+                href="/dashboard"
+                className="block px-3 py-2 rounded-md bg-blue-600 hover:bg-blue-700 transition-colors font-medium"
+                onClick={() => setIsMenuOpen(false)}
+              >
+                Dashboard
+              </Link>
+            )}
+            
             <Link
               href="/"
               className="block px-3 py-2 rounded-md hover:bg-gray-700"
@@ -132,6 +147,7 @@ const Header = () => {
               <div className="py-2">
                 <p className="px-3 py-1 text-gray-300">
                   Hello, {currentUser.displayName || currentUser.email.split('@')[0]}
+                  {isAdmin && <span className="ml-1 text-xs bg-yellow-500 text-black px-2 py-1 rounded-full">Admin</span>}
                 </p>
                 <button
                   onClick={() => {

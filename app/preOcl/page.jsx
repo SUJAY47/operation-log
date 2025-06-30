@@ -1,237 +1,688 @@
-'use client';
+'use client'
+import React, { useState, useEffect } from 'react';
+import Head from 'next/head';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { 
+  collection, 
+  addDoc, 
+  getDocs, 
+  query, 
+  orderBy, 
+  where,
+  Timestamp 
+} from 'firebase/firestore';
+import { db } from '../../firebase';
+import { 
+  CheckCircleIcon, 
+  XCircleIcon, 
+  PrinterIcon,
+  PlusIcon,
+  SearchIcon,
+  CalendarIcon,
+  DocumentTextIcon
+} from '@heroicons/react/solid';
 
-import React, { useRef } from 'react';
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
-// Import your existing Firebase configuration
-import { app } from '../../firebase'; // Update this path
+export default function PreOperationalChecklist() {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState('new'); // 'new', 'search', 'print'
+  const [loading, setLoading] = useState(false);
+  const [checklists, setChecklists] = useState([]);
+  const [searchMachine, setSearchMachine] = useState('');
+  const [searchDateFrom, setSearchDateFrom] = useState('');
+  const [searchDateTo, setSearchDateTo] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
 
-const PreOperationalChecklist = () => {
-  const contentRef = useRef(null);
-  const [uploading, setUploading] = React.useState(false);
-  const [uploadSuccess, setUploadSuccess] = React.useState(false);
-  const [uploadError, setUploadError] = React.useState(null);
-  
-  // Get Firebase storage from your existing configuration
-  const storage = getStorage(app);
+  // Form data for new checklist
+  const [formData, setFormData] = useState({
+    machineNo: '',
+    shift: '',
+    date: new Date().toISOString().split('T')[0], // Today's date
+    linePersonnelCheck: '',
+    equipmentCleaned: '',
+    equipmentChecked: '',
+    floorsCleared: '',
+    glassIntact: '',
+    lightsWorking: '',
+    documentationAvailable: '',
+    comments: '',
+    lineLeaderSignature: '',
+    verifiedBy: '',
+    verifiedDate: ''
+  });
 
-  const generateAndUploadPDF = async () => {
-    if (!contentRef.current) return;
-    
-    setUploading(true);
-    setUploadSuccess(false);
-    setUploadError(null);
-    
+  // Checklist items definition
+  const checklistItems = [
+    {
+      id: 'linePersonnelCheck',
+      text: '1. Line Personals meet GMP requirements',
+      subItems: [
+        'No signs of illness, jewelry, nail polish, electronics, personal items, food or drink',
+        'Clothing is clean and free of dirt and debris',
+        'Wounds covered, hands washed and sanitized',
+        'Wearing hair-restraints, beard nets and safety shoes, vest & gloves (necessary)'
+      ]
+    },
+    {
+      id: 'equipmentCleaned',
+      text: '2. Equipment, Fillers, tables, and secondary equipment are cleaned and sanitized'
+    },
+    {
+      id: 'equipmentChecked',
+      text: '3. Equipment, fillers, tables, and secondary equipment has been checked and shows no signs of wear or damage',
+      subText: 'If any damage, issue Maintenance Request'
+    },
+    {
+      id: 'floorsCleared',
+      text: '4. Floors around work area are clear of any unrelated packaging, product, samples'
+    },
+    {
+      id: 'glassIntact',
+      text: '5. All glass / brittle plastic (i.e., gauges, dials, eye glasses, magnifying glass) on or near equipment are intact'
+    },
+    {
+      id: 'lightsWorking',
+      text: '6. All lights are functioning and intact.'
+    },
+    {
+      id: 'documentationAvailable',
+      text: '7. All documentation for production is available on the line'
+    }
+  ];
+
+  useEffect(() => {
+    if (activeTab === 'search') {
+      fetchAllChecklists();
+    }
+  }, [activeTab]);
+
+  const fetchAllChecklists = async () => {
     try {
-      // Generate canvas from the checklist content
-      const canvas = await html2canvas(contentRef.current, {
-        scale: 2, // Higher scale for better quality
-        useCORS: true,
-        logging: false
+      setLoading(true);
+      const checklistQuery = query(
+        collection(db, 'preOpChecklists'),
+        orderBy('date', 'desc')
+      );
+      
+      const querySnapshot = await getDocs(checklistQuery);
+      const checklistData = [];
+      
+      querySnapshot.forEach((doc) => {
+        checklistData.push({
+          id: doc.id,
+          ...doc.data(),
+          date: doc.data().date // Keep as string for display
+        });
       });
       
-      // Create PDF from canvas
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const imgData = canvas.toDataURL('image/png');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = pdf.internal.pageSize.getHeight();
-      
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight, '', 'FAST');
-      
-      // Convert PDF to blob
-      const pdfBlob = pdf.output('blob');
-      
-      // Create a unique filename with date and time
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `pre-operational-checklist-${timestamp}.pdf`;
-      
-      // Try uploading to a different location or with different path
-      // Option 1: Upload to root directory
-      const storageRef = ref(storage, `Pre operational check list/${filename}`);
-      
-      // Upload to Firebase Storage
-      await uploadBytes(storageRef, pdfBlob);
-      
-      // Get the download URL
-      const downloadURL = await getDownloadURL(storageRef);
-      console.log('File uploaded successfully. Download URL:', downloadURL);
-      
-      setUploadSuccess(true);
-    } catch (error) {
-      console.error('Error generating or uploading PDF:', error);
-      setUploadError(error.message);
+      setChecklists(checklistData);
+    } catch (err) {
+      console.error('Error fetching checklists:', err);
     } finally {
-      setUploading(false);
+      setLoading(false);
     }
   };
 
-  return (
-    <div className="flex justify-center items-center min-h-screen bg-gray-100 p-4 print:p-0 print:bg-white">
-      <div className="bg-white w-full max-w-4xl shadow-md print:shadow-none print:max-w-none">
-        <div ref={contentRef} className="p-6 print:p-2 print:scale-98">
-          
-          <h1 className="text-center text-xl font-bold mb-4 print:mb-2">PRE-OPERATIONAL CHECKLIST</h1>
-          
-          {/* First table */}
-          <table className="w-full border-collapse mb-0 text-sm">
-            <thead>
-              <tr >
-                <th className="border border-gray-400 p-1 text-left">Machine No#</th>
-                <th className="border border-gray-400 p-1"></th>
-                <th className="border border-gray-400 p-1 text-left">Shift</th>
-                <th className="border border-gray-400 p-1"></th>
-                <th className="border border-gray-400 p-1 text-left">Date</th>
-                <th className="border border-gray-400 p-1"></th>
-              </tr>
-            </thead>
-          </table>
-          
-          {/* Main content as a table for consistent borders */}
-          <table className="w-full border-collapse text-sm">
-            <tbody>
-              {/* Start of production shift header */}
-              <tr>
-                <td colSpan="2" className="border border-t-0 border-gray-400 p-1 font-bold text-center">
-                  START OF EACH PRODUCTION SHIFT:
-                </td>
-              </tr>
-              
-              {/* Use Yes, no... row */}
-              <tr>
-                <td colSpan="2" className="border border-t-0 border-gray-400 p-1">
-                  Use Yes, no. If no, stop immediately and inform your supervisor.
-                </td>
-              </tr>
-              
-              {/* Line 1 */}
-              <tr>
-                <td className="border border-t-0 border-gray-400 p-1 w-4/5">
-                  <p className="font-medium">1. Line Personals meet GMP requirements</p>
-                  <ul className="list-disc pl-6 print:pl-5 text-sm">
-                    <li>No signs of illness, jewelry, nail polish, electronics, personal items, food or drink</li>
-                    <li>Clothing is clean and free of dirt and debris</li>
-                    <li>Wounds covered, hands washed and sanitized</li>
-                    <li>Wearing hair-restraints, beard nets and safety shoes, vest & gloves (necessary)</li>
-                  </ul>
-                </td>
-                <td className="border border-t-0 border-gray-400 p-1 w-1/5"></td>
-              </tr>
-              
-              {/* Line 2 */}
-              <tr>
-                <td className="border border-t-0 border-gray-400 p-1">
-                  <p className="font-medium">2. Equipment, Fillers, tables, and secondary equipment are cleaned and sanitized</p>
-                </td>
-                <td className="border border-t-0 border-gray-400 p-1"></td>
-              </tr>
-              
-              {/* Line 3 */}
-              <tr>
-                <td className="border border-t-0 border-gray-400 p-1">
-                  <p className="font-medium">3. Equipment, fillers, tables, and secondary equipment has been checked and shows no signs of wear or damage</p>
-                  <p className="text-sm">If any damage, issue Maintenance Request</p>
-                </td>
-                <td className="border border-t-0 border-gray-400 p-1"></td>
-              </tr>
-              
-              {/* Line 4 */}
-              <tr>
-                <td className="border border-t-0 border-gray-400 p-1">
-                  <p className="font-medium">4. Floors around work area are clear of any unrelated packaging, product, samples</p>
-                </td>
-                <td className="border border-t-0 border-gray-400 p-1"></td>
-              </tr>
-              
-              {/* Line 5 */}
-              <tr>
-                <td className="border border-t-0 border-gray-400 p-1">
-                  <p className="font-medium">5. All glass / brittle plastic (i.e., gauges, dials, eye glasses, magnifying glass) on or near equipment are intact</p>
-                </td>
-                <td className="border border-t-0 border-gray-400 p-1"></td>
-              </tr>
-              
-              {/* Line 6 */}
-              <tr>
-                <td className="border border-t-0 border-gray-400 p-1">
-                  <p className="font-medium">6. All lights are functioning and intact.</p>
-                </td>
-                <td className="border border-t-0 border-gray-400 p-1"></td>
-              </tr>
-              
-              {/* Line 7 */}
-              <tr>
-                <td className="border border-t-0 border-gray-400 p-1">
-                  <p className="font-medium">7. All documentation for production is available on the line</p>
-                </td>
-                <td className="border border-t-0 border-gray-400 p-1"></td>
-              </tr>
-              
-              {/* Comments */}
-              <tr>
-                <td colSpan="2" className="border border-t-0 border-gray-400 p-1">
-                  <p className="font-medium">Comments:</p>
-                  <div className="h-12 print:h-8"></div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          
-          {/* Signature table */}
-          <table className="w-full border-collapse text-sm border-t-0">
-            <tbody>
-              <tr>
-                <td className="border border-gray-400 border-t-0 p-1 w-1/3 text-center">
-                  <p className="font-medium">Line Leader</p>
-                  <p>(Signature)</p>
-                </td>
-                <td className="border border-gray-400 border-t-0 p-1 w-1/3"></td>
-                <td className="border border-gray-400 border-t-0 p-1 w-1/3 text-center">
-                  <p className="font-medium">Verified By:</p>
-                  <p>(Signature & Date)</p>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          
-          {/* Footer */}
-          <div className="mt-2 text-xs text-gray-500 flex justify-between">
-            <div>
-              <p>Revision #02</p>
-              <p>Effective date: 10 April,2023</p>
-              <p>Supersedes: 9 November,2021</p>
+  const handleInputChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setFormData({
+      ...formData,
+      [name]: type === 'checkbox' ? checked : value
+    });
+  };
+
+  const handleSelectAllYes = () => {
+    setFormData({
+      ...formData,
+      linePersonnelCheck: 'yes',
+      equipmentCleaned: 'yes',
+      equipmentChecked: 'yes',
+      floorsCleared: 'yes',
+      glassIntact: 'yes',
+      lightsWorking: 'yes',
+      documentationAvailable: 'yes'
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const checklistData = {
+        ...formData,
+        createdAt: new Date(),
+        submittedBy: 'current_user', // Replace with actual user
+        verifiedDate: formData.verifiedDate || new Date().toISOString().split('T')[0]
+      };
+
+      await addDoc(collection(db, 'preOpChecklists'), checklistData);
+      
+      alert('Pre-Operational Checklist saved successfully!');
+      
+      // Reset form
+      setFormData({
+        machineNo: '',
+        shift: '',
+        date: new Date().toISOString().split('T')[0],
+        linePersonnelCheck: '',
+        equipmentCleaned: '',
+        equipmentChecked: '',
+        floorsCleared: '',
+        glassIntact: '',
+        lightsWorking: '',
+        documentationAvailable: '',
+        comments: '',
+        lineLeaderSignature: '',
+        verifiedBy: '',
+        verifiedDate: ''
+      });
+    } catch (err) {
+      console.error('Error saving checklist:', err);
+      alert('Error saving checklist. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSearch = () => {
+    // If no search criteria provided, show message
+    if (!searchMachine && !searchDateFrom && !searchDateTo) {
+      setSearchResults([]);
+      return;
+    }
+
+    // Filter checklists based on search criteria
+    const filtered = checklists.filter(checklist => {
+      let matches = true;
+      
+      // Filter by machine name
+      if (searchMachine) {
+        matches = matches && checklist.machineNo.toLowerCase().includes(searchMachine.toLowerCase());
+      }
+      
+      // Filter by date range
+      if (searchDateFrom) {
+        matches = matches && checklist.date >= searchDateFrom;
+      }
+      
+      if (searchDateTo) {
+        matches = matches && checklist.date <= searchDateTo;
+      }
+      
+      return matches;
+    });
+    
+    setSearchResults(filtered);
+  };
+
+  const handlePrint = (checklist) => {
+    // Create a new window for printing
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(generatePrintHTML(checklist));
+    printWindow.document.close();
+    printWindow.print();
+  };
+
+  const generatePrintHTML = (data) => {
+    return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Pre-Operational Checklist</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 20px; font-size: 11px; }
+        .header { text-align: center; font-weight: bold; font-size: 14px; margin-bottom: 20px; }
+        .main-table { width: 100%; border-collapse: collapse; }
+        .main-table td, .main-table th { border: 1px solid #000; padding: 4px; vertical-align: top; }
+        .header-row { background-color: #f0f0f0; font-weight: bold; text-align: center; }
+        .instruction-row { font-weight: bold; padding: 6px; }
+        .question-text { padding: 6px; font-weight: normal; }
+        .sub-items { margin-left: 10px; margin-top: 2px; font-size: 10px; line-height: 1.2; }
+        .comments-label { font-weight: bold; padding: 6px; }
+        .comments-area { height: 60px; padding: 6px; }
+        .signature-row { height: 50px; text-align: center; font-weight: bold; }
+        .footer-info { margin-top: 20px; font-size: 9px; }
+        .footer-left { float: left; }
+        .footer-right { float: right; }
+        .clear { clear: both; }
+        @media print { body { margin: 0; } }
+      </style>
+    </head>
+    <body>
+      <div class="header">PRE-OPERATIONAL CHECKLIST</div>
+      
+      <table class="main-table">
+        <!-- Header Information -->
+        <tr class="header-row">
+          <td style="width: 15%;">Machine No#</td>
+          <td style="width: 25%;">${data.machineNo}</td>
+          <td style="width: 10%;">Shift</td>
+          <td style="width: 25%;">${data.shift}</td>
+          <td style="width: 10%;">Date</td>
+          <td style="width: 15%;">${data.date}</td>
+        </tr>
+        
+        <!-- Instruction Row -->
+        <tr>
+          <td colspan="6" class="instruction-row">
+            <strong>START OF EACH PRODUCTION SHIFT:</strong><br>
+            Use Yes, no. If no, stop immediately and inform your supervisor.
+          </td>
+        </tr>
+        
+        <!-- Question 1 -->
+        <tr>
+          <td colspan="5" class="question-text">
+            <strong>1. Line Personals meet GMP requirements</strong>
+            <div class="sub-items">
+              • No signs of illness, jewelry, nail polish, electronics, personal items, food or drink<br>
+              • Clothing is clean and free of dirt and debris<br>
+              • Wounds covered, hands washed and sanitized<br>
+              • Wearing hair-restraints, beard nets and safety shoes, vest & gloves (necessary)
             </div>
-            <div className="text-right">
-              <p>Prepared by: QA</p>
-              <p>Document: PE-01</p>
+          </td>
+          <td style="text-align: center; font-weight: bold;">${data.linePersonnelCheck === 'yes' ? 'YES' : data.linePersonnelCheck === 'no' ? 'NO' : ''}</td>
+        </tr>
+        
+        <!-- Question 2 -->
+        <tr>
+          <td colspan="5" class="question-text">
+            <strong>2. Equipment, Fillers, tables, and secondary equipment are cleaned and sanitized</strong>
+          </td>
+          <td style="text-align: center; font-weight: bold;">${data.equipmentCleaned === 'yes' ? 'YES' : data.equipmentCleaned === 'no' ? 'NO' : ''}</td>
+        </tr>
+        
+        <!-- Question 3 -->
+        <tr>
+          <td colspan="5" class="question-text">
+            <strong>3. Equipment, fillers, tables, and secondary equipment has been checked and shows no signs of wear or damage</strong><br>
+            <span style="font-style: italic; margin-left: 20px;">If any damage, issue Maintenance Request</span>
+          </td>
+          <td style="text-align: center; font-weight: bold;">${data.equipmentChecked === 'yes' ? 'YES' : data.equipmentChecked === 'no' ? 'NO' : ''}</td>
+        </tr>
+        
+        <!-- Question 4 -->
+        <tr>
+          <td colspan="5" class="question-text">
+            <strong>4. Floors around work area are clear of any unrelated packaging, product, samples</strong>
+          </td>
+          <td style="text-align: center; font-weight: bold;">${data.floorsCleared === 'yes' ? 'YES' : data.floorsCleared === 'no' ? 'NO' : ''}</td>
+        </tr>
+        
+        <!-- Question 5 -->
+        <tr>
+          <td colspan="5" class="question-text">
+            <strong>5. All glass / brittle plastic (i.e., gauges, dials, eye glasses, magnifying glass) on or near equipment are intact</strong>
+          </td>
+          <td style="text-align: center; font-weight: bold;">${data.glassIntact === 'yes' ? 'YES' : data.glassIntact === 'no' ? 'NO' : ''}</td>
+        </tr>
+        
+        <!-- Question 6 -->
+        <tr>
+          <td colspan="5" class="question-text">
+            <strong>6. All lights are functioning and intact.</strong>
+          </td>
+          <td style="text-align: center; font-weight: bold;">${data.lightsWorking === 'yes' ? 'YES' : data.lightsWorking === 'no' ? 'NO' : ''}</td>
+        </tr>
+        
+        <!-- Question 7 -->
+        <tr>
+          <td colspan="5" class="question-text">
+            <strong>7. All documentation for production is available on the line</strong>
+          </td>
+          <td style="text-align: center; font-weight: bold;">${data.documentationAvailable === 'yes' ? 'YES' : data.documentationAvailable === 'no' ? 'NO' : ''}</td>
+        </tr>
+        
+        <!-- Comments -->
+        <tr>
+          <td colspan="6" class="comments-label">Comments:</td>
+        </tr>
+        <tr>
+          <td colspan="6" class="comments-area">${data.comments}</td>
+        </tr>
+        
+        <!-- Signatures -->
+        <tr class="signature-row">
+          <td colspan="1" style="width: 20%;">
+            <strong>Line Leader<br>(Signature)</strong>
+          </td>
+          <td colspan="2" style="width: 30%;">
+            ${data.lineLeaderSignature}
+          </td>
+          <td colspan="2" style="width: 35%;">
+            <strong>Verified By:<br>(Signature & Date)</strong>
+          </td>
+          <td colspan="1" style="width: 15%;"></td>
+        </tr>
+      </table>
+
+      <div class="footer-info">
+        <div class="footer-left">
+          <strong>Revision #02</strong><br>
+          <strong>Effective date:</strong> 10 April 2023<br>
+          <strong>Supersedes:</strong> 9 November 2021
+        </div>
+        <div class="footer-right">
+          <strong>Prepared by:</strong> QA<br>
+          <strong>Document:</strong> RE-01
+        </div>
+        <div class="clear"></div>
+      </div>
+    </body>
+    </html>
+    `;
+  };
+
+  return (
+    <>
+      <Head>
+        <title>Pre-Operational Checklist</title>
+      </Head>
+
+      <div className="min-h-screen bg-gray-50 py-8">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Header */}
+          <div className="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div className="flex justify-between items-center">
+              <h1 className="text-3xl font-bold text-gray-900">Pre-Operational Checklist</h1>
+              <Link href="/loggedIn">
+                <button className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition duration-300">
+                  Back to Home
+                </button>
+              </Link>
+            </div>
+
+            {/* Tab Navigation */}
+            <div className="mt-6 border-b border-gray-200">
+              <nav className="-mb-px flex space-x-8">
+                <button
+                  onClick={() => setActiveTab('new')}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                    activeTab === 'new'
+                      ? 'border-indigo-500 text-indigo-600'
+                      : 'border-transparent text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <PlusIcon className="h-5 w-5 inline mr-2" />
+                  New Checklist
+                </button>
+                <button
+                  onClick={() => setActiveTab('search')}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                    activeTab === 'search'
+                      ? 'border-indigo-500 text-indigo-600'
+                      : 'border-transparent text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <SearchIcon className="h-5 w-5 inline mr-2" />
+                  Search & Print
+                </button>
+              </nav>
             </div>
           </div>
-        </div>
-        
-        {/* Button and status section - will not show when printing */}
-        <div className="p-4 print:hidden">
-          <button 
-            onClick={generateAndUploadPDF}
-            disabled={uploading} 
-            className={`mb-4 px-4 py-2 rounded ${uploading ? 'bg-gray-400' : 'bg-blue-500 hover:bg-blue-600'} text-white`}>
-            {uploading ? 'Uploading...' : 'Submit & Save as PDF'}
-          </button>
-          
-          {uploadSuccess && (
-            <div className="text-green-600 mb-2">
-              Checklist was successfully saved to Firebase!
+
+          {/* New Checklist Tab */}
+          {activeTab === 'new' && (
+            <div className="bg-white rounded-lg shadow-md p-6">
+              <form onSubmit={handleSubmit} className="space-y-6">
+                {/* Header Information */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-gray-50 rounded-lg">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Machine No#
+                    </label>
+                    <input
+                      type="text"
+                      name="machineNo"
+                      value={formData.machineNo}
+                      onChange={handleInputChange}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Shift
+                    </label>
+                    <select
+                      name="shift"
+                      value={formData.shift}
+                      onChange={handleInputChange}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      required
+                    >
+                      <option value="">Select Shift</option>
+                      <option value="Day Shift">Day Shift</option>
+                      <option value="Night Shift">Night Shift</option>
+                      <option value="Morning Shift">Morning Shift</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Date
+                    </label>
+                    <input
+                      type="date"
+                      name="date"
+                      value={formData.date}
+                      onChange={handleInputChange}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Instruction */}
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <h3 className="font-semibold text-gray-900 mb-2">START OF EACH PRODUCTION SHIFT:</h3>
+                      <p className="text-sm text-gray-700">Use Yes, no. If no, stop immediately and inform your supervisor.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSelectAllYes}
+                      className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-300 text-sm font-medium"
+                    >
+                      Select Yes for All
+                    </button>
+                  </div>
+                </div>
+
+                {/* Checklist Items */}
+                <div className="space-y-4">
+                  {checklistItems.map((item) => (
+                    <div key={item.id} className="border border-gray-200 rounded-lg p-4">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <label className="font-medium text-gray-900">
+                            {item.text}
+                          </label>
+                          {item.subItems && (
+                            <ul className="mt-2 text-sm text-gray-600 list-disc list-inside space-y-1">
+                              {item.subItems.map((subItem, index) => (
+                                <li key={index}>{subItem}</li>
+                              ))}
+                            </ul>
+                          )}
+                          {item.subText && (
+                            <p className="mt-1 text-sm italic text-gray-600">{item.subText}</p>
+                          )}
+                        </div>
+                        <div className="ml-6 flex items-center space-x-6">
+                          <label className="flex items-center">
+                            <input
+                              type="radio"
+                              name={item.id}
+                              value="yes"
+                              checked={formData[item.id] === 'yes'}
+                              onChange={handleInputChange}
+                              className="h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300"
+                              required
+                            />
+                            <span className="ml-2 text-sm font-medium text-green-600">Yes</span>
+                          </label>
+                          <label className="flex items-center">
+                            <input
+                              type="radio"
+                              name={item.id}
+                              value="no"
+                              checked={formData[item.id] === 'no'}
+                              onChange={handleInputChange}
+                              className="h-4 w-4 text-red-600 focus:ring-red-500 border-gray-300"
+                              required
+                            />
+                            <span className="ml-2 text-sm font-medium text-red-600">No</span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Comments */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Comments:
+                  </label>
+                  <textarea
+                    name="comments"
+                    value={formData.comments}
+                    onChange={handleInputChange}
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    placeholder="Enter any additional comments..."
+                  />
+                </div>
+
+                {/* Signatures */}
+                <div className="grid grid-cols-1 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Line Leader Signature
+                    </label>
+                    <input
+                      type="text"
+                      name="lineLeaderSignature"
+                      value={formData.lineLeaderSignature}
+                      onChange={handleInputChange}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder="Line Leader Name"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Submit Button */}
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition duration-300 disabled:opacity-50"
+                  >
+                    {loading ? 'Saving...' : 'Save Checklist'}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
-          
-          {uploadError && (
-            <div className="text-red-600 mb-2">
-              Error: {uploadError}
+
+          {/* Search & Print Tab */}
+          {activeTab === 'search' && (
+            <div className="bg-white rounded-lg shadow-md p-6">
+              {/* Search Section */}
+              <div className="mb-6">
+                <h2 className="text-xl font-semibold text-gray-900 mb-4">Search Checklists</h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Machine Name
+                    </label>
+                    <input
+                      type="text"
+                      value={searchMachine}
+                      onChange={(e) => setSearchMachine(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder="Enter machine name"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Date From
+                    </label>
+                    <input
+                      type="date"
+                      value={searchDateFrom}
+                      onChange={(e) => setSearchDateFrom(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Date To
+                    </label>
+                    <input
+                      type="date"
+                      value={searchDateTo}
+                      onChange={(e) => setSearchDateTo(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <button
+                    onClick={handleSearch}
+                    className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition duration-300 flex items-center"
+                  >
+                    <SearchIcon className="h-5 w-5 mr-2" />
+                    Search Checklists
+                  </button>
+                </div>
+              </div>
+
+              {/* Search Results */}
+              {searchResults.length > 0 ? (
+                <div className="space-y-4">
+                  <h3 className="text-lg font-semibold text-gray-900">Search Results ({searchResults.length} found)</h3>
+                  {searchResults.map((checklist) => (
+                    <div key={checklist.id} className="border border-gray-200 rounded-lg p-4">
+                      <div className="flex justify-between items-center">
+                        <div>
+                          <h4 className="font-semibold text-gray-900">
+                            Machine: {checklist.machineNo} | Shift: {checklist.shift}
+                          </h4>
+                          <p className="text-sm text-gray-600">Date: {checklist.date}</p>
+                          <p className="text-sm text-gray-600">Line Leader: {checklist.lineLeaderSignature}</p>
+                        </div>
+                        <button
+                          onClick={() => handlePrint(checklist)}
+                          className="flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-300"
+                        >
+                          <PrinterIcon className="h-5 w-5 mr-2" />
+                          Print
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (searchMachine || searchDateFrom || searchDateTo) ? (
+                <div className="text-center py-8">
+                  <DocumentTextIcon className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-xl font-semibold text-gray-600 mb-2">No Results Found</h3>
+                  <p className="text-gray-500">No checklists match your search criteria. Try adjusting your filters.</p>
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <DocumentTextIcon className="h-16 w-16 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-xl font-semibold text-gray-600 mb-2">Search for Checklists</h3>
+                  <p className="text-gray-500">Enter search criteria above to find and print checklists.</p>
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
-    </div>
+    </>
   );
-};
-
-export default PreOperationalChecklist;
+}

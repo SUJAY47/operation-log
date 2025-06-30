@@ -18,18 +18,117 @@ export default function AddInventoryPage() {
       location: ''
     });
     
+    const [inventoryPlaces, setInventoryPlaces] = useState([]);
+    const [occupiedPlaces, setOccupiedPlaces] = useState([]);
+    const [loading, setLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isChecking, setIsChecking] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const [dieExists, setDieExists] = useState(false);
+
+    useEffect(() => {
+      fetchAvailablePlaces();
+    }, []);
+
+    // Fetch available inventory places and occupied spots
+    const fetchAvailablePlaces = async () => {
+      try {
+        setLoading(true);
+        
+        // Fetch all configured inventory places
+        const placesQuery = collection(db, 'inventoryPlaces');
+        const placesSnapshot = await getDocs(placesQuery);
+        const allPlaces = [];
+        
+        placesSnapshot.forEach((doc) => {
+          allPlaces.push({
+            id: doc.id,
+            ...doc.data()
+          });
+        });
+
+        // Fetch all dies to know which places are occupied
+        const dieQuery = collection(db, 'dieInventory');
+        const dieSnapshot = await getDocs(dieQuery);
+        const occupied = [];
+        
+        dieSnapshot.forEach((doc) => {
+          const data = doc.data();
+          if (data.fileNumber && data.rackName && data.location) {
+            occupied.push(`${data.fileNumber}-${data.rackName}-${data.location}`);
+          }
+        });
+
+        setInventoryPlaces(allPlaces);
+        setOccupiedPlaces(occupied);
+      } catch (err) {
+        console.error('Error fetching available places:', err);
+        setError('Failed to load available inventory places');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    // Get unique aisles from available places
+    const getAvailableAisles = () => {
+      const aisles = [...new Set(inventoryPlaces.map(place => place.aisleNumber))];
+      return aisles.sort((a, b) => parseInt(a) - parseInt(b));
+    };
+
+    // Get available racks for selected aisle
+    const getAvailableRacks = () => {
+      if (!formData.fileNumber) return [];
+      
+      const racks = [...new Set(
+        inventoryPlaces
+          .filter(place => place.aisleNumber === formData.fileNumber)
+          .map(place => place.rackName)
+      )];
+      return racks.sort();
+    };
+
+    // Get available locations for selected aisle and rack
+    const getAvailableLocations = () => {
+      if (!formData.fileNumber || !formData.rackName) return [];
+      
+      const locations = inventoryPlaces
+        .filter(place => 
+          place.aisleNumber === formData.fileNumber && 
+          place.rackName === formData.rackName
+        )
+        .map(place => place.location)
+        .filter(location => {
+          // Only show locations that are not occupied
+          const placeKey = `${formData.fileNumber}-${formData.rackName}-${location}`;
+          return !occupiedPlaces.includes(placeKey);
+        })
+        .sort((a, b) => parseInt(a) - parseInt(b));
+      
+      return locations;
+    };
   
     const handleChange = (e) => {
       const { name, value, type, checked } = e.target;
-      setFormData({
+      
+      // Reset dependent fields when parent changes
+      let newFormData = {
         ...formData,
         [name]: type === 'checkbox' ? checked : value
-      });
+      };
+
+      // Clear rack and location when aisle changes
+      if (name === 'fileNumber') {
+        newFormData.rackName = '';
+        newFormData.location = '';
+      }
+      
+      // Clear location when rack changes
+      if (name === 'rackName') {
+        newFormData.location = '';
+      }
+
+      setFormData(newFormData);
       
       // Reset die exists state when die number changes
       if (name === 'dieNumber') {
@@ -85,6 +184,10 @@ export default function AddInventoryPage() {
         if (!formData.dieNumber) {
           throw new Error('Die Number is required');
         }
+
+        if (!formData.fileNumber || !formData.rackName || !formData.location) {
+          throw new Error('Please select a complete location (Aisle, Rack, and Location)');
+        }
         
         // Check again if die exists before submitting
         const dieQuery = query(
@@ -95,6 +198,12 @@ export default function AddInventoryPage() {
         const querySnapshot = await getDocs(dieQuery);
         if (!querySnapshot.empty) {
           throw new Error('This Die Number already exists in the inventory');
+        }
+
+        // Check if the selected location is still available
+        const locationKey = `${formData.fileNumber}-${formData.rackName}-${formData.location}`;
+        if (occupiedPlaces.includes(locationKey)) {
+          throw new Error('This location has been occupied by another die. Please refresh and select a different location.');
         }
         
         // Add document to Firestore
@@ -117,6 +226,9 @@ export default function AddInventoryPage() {
           location: ''
         });
         
+        // Refresh available places
+        fetchAvailablePlaces();
+        
         // Redirect after a short delay
         setTimeout(() => {
           router.push('/dieInventory/fetchInv');
@@ -128,6 +240,39 @@ export default function AddInventoryPage() {
         setIsSubmitting(false);
       }
     };
+
+    if (loading) {
+      return (
+        <div className="min-h-screen flex justify-center items-center bg-gradient-to-r from-blue-100 to-indigo-100">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto mb-4"></div>
+            <div className="text-xl text-gray-700">Loading available locations...</div>
+          </div>
+        </div>
+      );
+    }
+
+    if (inventoryPlaces.length === 0) {
+      return (
+        <div className="min-h-screen flex justify-center items-center bg-gradient-to-r from-blue-100 to-indigo-100">
+          <div className="text-center">
+            <ExclamationCircleIcon className="h-16 w-16 text-orange-500 mx-auto mb-4" />
+            <h2 className="text-2xl font-bold text-gray-700 mb-4">No Inventory Places Configured</h2>
+            <p className="text-gray-600 mb-6">You need to configure inventory places first before adding dies.</p>
+            <button
+              onClick={() => router.push('/dashboard')}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-lg transition duration-300"
+            >
+              Go to Dashboard
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const availableAisles = getAvailableAisles();
+    const availableRacks = getAvailableRacks();
+    const availableLocations = getAvailableLocations();
   
     return (
       <>
@@ -150,6 +295,9 @@ export default function AddInventoryPage() {
             <div className="bg-white shadow-xl rounded-lg overflow-hidden">
               <div className="bg-indigo-600 px-6 py-4">
                 <h1 className="text-2xl font-bold text-white">Add Die to Inventory</h1>
+                <p className="text-indigo-100 text-sm mt-1">
+                  {inventoryPlaces.length - occupiedPlaces.length} of {inventoryPlaces.length} locations available
+                </p>
               </div>
               
               {error && (
@@ -264,10 +412,9 @@ export default function AddInventoryPage() {
                 
                 <div>
                   <label htmlFor="fileNumber" className="block text-sm font-medium text-gray-700 mb-1">
-                    Aisle number
+                    Aisle Number <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
+                  <select
                     id="fileNumber"
                     name="fileNumber"
                     value={formData.fileNumber}
@@ -275,17 +422,23 @@ export default function AddInventoryPage() {
                     className="w-full px-4 py-2 bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg 
                               focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 
                               hover:border-indigo-300 transition-colors duration-200"
-                    placeholder="Enter the aisle number"
-                  />
+                    required
+                  >
+                    <option value="">Select an aisle number</option>
+                    {availableAisles.map((aisle) => (
+                      <option key={aisle} value={aisle}>
+                        Aisle {aisle}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label htmlFor="rackName" className="block text-sm font-medium text-gray-700 mb-1">
-                      Rack Name
+                      Rack Name <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <select
                       id="rackName"
                       name="rackName"
                       value={formData.rackName}
@@ -293,16 +446,25 @@ export default function AddInventoryPage() {
                       className="w-full px-4 py-2 bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg 
                                 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 
                                 hover:border-indigo-300 transition-colors duration-200"
-                      placeholder="Enter the rack name"
-                    />
+                      disabled={!formData.fileNumber}
+                      required
+                    >
+                      <option value="">
+                        {!formData.fileNumber ? 'First select an aisle' : 'Select a rack'}
+                      </option>
+                      {availableRacks.map((rack) => (
+                        <option key={rack} value={rack}>
+                          Rack {rack}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   
                   <div>
                     <label htmlFor="location" className="block text-sm font-medium text-gray-700 mb-1">
-                      Location
+                      Location <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <select
                       id="location"
                       name="location"
                       value={formData.location}
@@ -310,15 +472,33 @@ export default function AddInventoryPage() {
                       className="w-full px-4 py-2 bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg 
                                 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 
                                 hover:border-indigo-300 transition-colors duration-200"
-                      placeholder="Enter the location"
-                    />
+                      disabled={!formData.fileNumber || !formData.rackName}
+                      required
+                    >
+                      <option value="">
+                        {!formData.fileNumber || !formData.rackName 
+                          ? 'First select aisle and rack' 
+                          : availableLocations.length === 0 
+                            ? 'No available locations'
+                            : 'Select a location'
+                        }
+                      </option>
+                      {availableLocations.map((location) => (
+                        <option key={location} value={location}>
+                          Location {location}
+                        </option>
+                      ))}
+                    </select>
+                    {formData.fileNumber && formData.rackName && availableLocations.length === 0 && (
+                      <p className="mt-1 text-xs text-orange-600">All locations in this aisle-rack combination are occupied</p>
+                    )}
                   </div>
                 </div>
                 
                 <div className="flex justify-end space-x-3 pt-4">
                   <button
                     type="button"
-                    onClick={() => router.push('/loggedIn')}
+                    onClick={() => router.push('/dieInventory')}
                     className="px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-lg 
                               text-gray-700 bg-white hover:bg-gray-50 
                               focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500
@@ -328,12 +508,12 @@ export default function AddInventoryPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmitting || dieExists}
+                    disabled={isSubmitting || dieExists || availableLocations.length === 0}
                     className={`px-4 py-2 border border-transparent text-sm font-medium rounded-lg shadow-sm 
                               text-white bg-indigo-600 hover:bg-indigo-700 
                               focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500
                               transition-colors duration-200
-                              ${(isSubmitting || dieExists) ? 'opacity-70 cursor-not-allowed' : ''}`}
+                              ${(isSubmitting || dieExists || availableLocations.length === 0) ? 'opacity-70 cursor-not-allowed' : ''}`}
                   >
                     {isSubmitting ? 'Saving...' : 'Add to Inventory'}
                   </button>
@@ -344,4 +524,4 @@ export default function AddInventoryPage() {
         </div>
       </>
     );
-  }
+}
