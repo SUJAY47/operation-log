@@ -423,7 +423,7 @@ export default function LineClearanceChecklist() {
           <td colspan="4" class="instruction-text">The following QA checks must be performed at least once on every skid on every die position throughout the run:</td>
         </tr>
         <tr>
-          <td colspan="4" class="instruction-text">Use "√" to confirm once all the below checks performed as per above frequency and found acceptable</td>
+          <td colspan="4" class="instruction-text">Use &quot;√&quot; to confirm once all the below checks performed as per above frequency and found acceptable</td>
         </tr>
         <tr>
           <td class="question-number">1.</td>
