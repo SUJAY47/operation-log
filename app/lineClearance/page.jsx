@@ -42,14 +42,14 @@ export default function LineClearanceChecklist() {
     printedSheetsMatch: '',
     dieInspected: '',
     
-    // QA Checklist
-    creases: false,
-    noCracking: false,
-    registrationCorrect: false,
-    noOffCut: false,
-    nicksCorrect: false,
-    noInkScratch: false,
-    noStrippingDamage: false,
+    // QA Checklist - Changed to match the print function expectations
+    creases: '',
+    noCracking: '',
+    registrationCorrect: '',
+    noOffCut: '',
+    nicksCorrect: '',
+    noInkScratch: '',
+    noStrippingDamage: '',
     
     // Line Clearance and Sanitation
     dieCondition: '',
@@ -112,13 +112,13 @@ export default function LineClearanceChecklist() {
       ...formData,
       printedSheetsMatch: 'yes',
       dieInspected: 'yes',
-      creases: true,
-      noCracking: true,
-      registrationCorrect: true,
-      noOffCut: true,
-      nicksCorrect: true,
-      noInkScratch: true,
-      noStrippingDamage: true,
+      creases: 'yes',
+      noCracking: 'yes',
+      registrationCorrect: 'yes',
+      noOffCut: 'yes',
+      nicksCorrect: 'yes',
+      noInkScratch: 'yes',
+      noStrippingDamage: 'yes',
       dieCondition: 'yes',
       totalDieCutSheets: 'yes',
       documentsRemoved: 'yes',
@@ -153,13 +153,13 @@ export default function LineClearanceChecklist() {
         workOrderNo: '',
         printedSheetsMatch: '',
         dieInspected: '',
-        creases: false,
-        noCracking: false,
-        registrationCorrect: false,
-        noOffCut: false,
-        nicksCorrect: false,
-        noInkScratch: false,
-        noStrippingDamage: false,
+        creases: '',
+        noCracking: '',
+        registrationCorrect: '',
+        noOffCut: '',
+        nicksCorrect: '',
+        noInkScratch: '',
+        noStrippingDamage: '',
         dieCondition: '',
         totalDieCutSheets: '',
         documentsRemoved: '',
@@ -428,37 +428,37 @@ export default function LineClearanceChecklist() {
         <tr>
           <td class="question-number">1.</td>
           <td class="question-text">Creases- Ensure creases are the correct depth and there are no cut-throughs.</td>
-          <td colspan="2" class="answer-column">${data.creases ? '√' : ''}</td>
+          <td colspan="2" class="answer-column">${data.creases === 'yes' ? '√' : ''}</td>
         </tr>
         <tr>
           <td class="question-number">2.</td>
           <td class="question-text">Ensure no Cracking</td>
-          <td colspan="2" class="answer-column">${data.noCracking ? '√' : ''}</td>
+          <td colspan="2" class="answer-column">${data.noCracking === 'yes' ? '√' : ''}</td>
         </tr>
         <tr>
           <td class="question-number">3.</td>
           <td class="question-text">Ensure registration is set correctly</td>
-          <td colspan="2" class="answer-column">${data.registrationCorrect ? '√' : ''}</td>
+          <td colspan="2" class="answer-column">${data.registrationCorrect === 'yes' ? '√' : ''}</td>
         </tr>
         <tr>
           <td class="question-number">4.</td>
           <td class="question-text">No Off Cut</td>
-          <td colspan="2" class="answer-column">${data.noOffCut ? '√' : ''}</td>
+          <td colspan="2" class="answer-column">${data.noOffCut === 'yes' ? '√' : ''}</td>
         </tr>
         <tr>
           <td class="question-number">5.</td>
           <td class="question-text">Nicks are correctly spaced and correct size</td>
-          <td colspan="2" class="answer-column">${data.nicksCorrect ? '√' : ''}</td>
+          <td colspan="2" class="answer-column">${data.nicksCorrect === 'yes' ? '√' : ''}</td>
         </tr>
         <tr>
           <td class="question-number">6.</td>
           <td class="question-text">No ink or scratch mark</td>
-          <td colspan="2" class="answer-column">${data.noInkScratch ? '√' : ''}</td>
+          <td colspan="2" class="answer-column">${data.noInkScratch === 'yes' ? '√' : ''}</td>
         </tr>
         <tr>
           <td class="question-number">7.</td>
           <td class="question-text">No stripping and blanking damage</td>
-          <td colspan="2" class="answer-column">${data.noStrippingDamage ? '√' : ''}</td>
+          <td colspan="2" class="answer-column">${data.noStrippingDamage === 'yes' ? '√' : ''}</td>
         </tr>
       </table>
       
@@ -654,7 +654,7 @@ export default function LineClearanceChecklist() {
                   <div className="flex justify-between items-center">
                     <div>
                       <h3 className="font-semibold text-gray-900 mb-2">Quick Fill Option:</h3>
-                      <p className="text-sm text-gray-700">Click below to select "Yes" for all checklist items.</p>
+                      <p className="text-sm text-gray-700">Click below to select &quot;Yes&quot; for all checklist items.</p>
                     </div>
                     <button
                       type="button"
@@ -760,7 +760,7 @@ export default function LineClearanceChecklist() {
                       The following QA checks must be performed at least once on every skid on every die position throughout the run:
                     </p>
                     <p className="text-sm text-gray-600 italic">
-                      Use "√" to confirm once all the below checks performed as per above frequency and found acceptable
+                      Use &quot;√&quot; to confirm once all the below checks performed as per above frequency and found acceptable
                     </p>
                   </div>
                   
@@ -770,6 +770,7 @@ export default function LineClearanceChecklist() {
                       { id: 'noCracking', text: '2. Ensure no Cracking' },
                       { id: 'registrationCorrect', text: '3. Ensure registration is set correctly' },
                       { id: 'noOffCut', text: '4. No Off Cut' },
+                      { id: 'nicksCorrect', text: '5. Nicks are correctly spaced and correct size' },
                       { id: 'noInkScratch', text: '6. No ink or scratch mark' },
                       { id: 'noStrippingDamage', text: '7. No stripping and blanking damage' }
                     ].map((item) => (
@@ -834,17 +835,36 @@ export default function LineClearanceChecklist() {
                       { id: 'areasClean', text: '9. Are all areas visually clean, workstations cleared of clutter, and the line free of previous job materials?' }
                     ].map((item) => (
                       <div key={item.id} className="border border-gray-200 rounded-lg p-4">
-                        <div className="flex items-start space-x-3">
-                          <input
-                            type="checkbox"
-                            name={item.id}
-                            checked={formData[item.id]}
-                            onChange={handleInputChange}
-                            className="mt-1 h-5 w-5 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-                          />
+                        <div className="flex items-start justify-between">
                           <div className="flex-1">
-                            <label className="font-medium text-gray-900 cursor-pointer">
+                            <label className="font-medium text-gray-900">
                               {item.text}
+                            </label>
+                          </div>
+                          <div className="ml-6 flex items-center space-x-6">
+                            <label className="flex items-center">
+                              <input
+                                type="radio"
+                                name={item.id}
+                                value="yes"
+                                checked={formData[item.id] === 'yes'}
+                                onChange={handleInputChange}
+                                className="h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300"
+                                required
+                              />
+                              <span className="ml-2 text-sm font-medium text-green-600">Yes</span>
+                            </label>
+                            <label className="flex items-center">
+                              <input
+                                type="radio"
+                                name={item.id}
+                                value="no"
+                                checked={formData[item.id] === 'no'}
+                                onChange={handleInputChange}
+                                className="h-4 w-4 text-red-600 focus:ring-red-500 border-gray-300"
+                                required
+                              />
+                              <span className="ml-2 text-sm font-medium text-red-600">No</span>
                             </label>
                           </div>
                         </div>
