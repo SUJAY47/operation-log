@@ -37,7 +37,7 @@ const Home = () => {
                     <h2 className="text-2xl font-bold text-center">Pre Operational Checklist</h2>
                   </button>
                 </Link>
-                <Link href="#">
+                <Link href="lineClearance">
                   <button
                     className="w-full h-40 bg-gray-100 text-gray-800 p-6 rounded-lg shadow-md hover:bg-gray-200 transition duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-gray-200 focus:ring-opacity-50 flex items-center justify-center"
                   >
