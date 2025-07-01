@@ -231,22 +231,162 @@ export default function PreOperationalChecklist() {
     <head>
       <title>Pre-Operational Checklist</title>
       <style>
-        body { font-family: Arial, sans-serif; margin: 20px; font-size: 11px; }
-        .header { text-align: center; font-weight: bold; font-size: 14px; margin-bottom: 20px; }
-        .main-table { width: 100%; border-collapse: collapse; }
-        .main-table td, .main-table th { border: 1px solid #000; padding: 4px; vertical-align: top; }
-        .header-row { background-color: #f0f0f0; font-weight: bold; text-align: center; }
-        .instruction-row { font-weight: bold; padding: 6px; }
-        .question-text { padding: 6px; font-weight: normal; }
-        .sub-items { margin-left: 10px; margin-top: 2px; font-size: 10px; line-height: 1.2; }
-        .comments-label { font-weight: bold; padding: 6px; }
-        .comments-area { height: 60px; padding: 6px; }
-        .signature-row { height: 50px; text-align: center; font-weight: bold; }
-        .footer-info { margin-top: 20px; font-size: 9px; }
-        .footer-left { float: left; }
-        .footer-right { float: right; }
-        .clear { clear: both; }
-        @media print { body { margin: 0; } }
+        @page {
+          size: letter;
+          margin: 0.5in;
+        }
+        body { 
+          font-family: Arial, sans-serif; 
+          margin: 0; 
+          padding: 0;
+          font-size: 11px; 
+          height: 100vh;
+          width: 100%;
+        }
+        .header { 
+          text-align: center; 
+          font-weight: bold; 
+          font-size: 16px; 
+          margin-bottom: 10px; 
+          height: auto;
+        }
+        .main-table { 
+          width: 100%; 
+          border-collapse: collapse; 
+          height: auto;
+          min-height: 600px;
+          table-layout: fixed;
+        }
+        .main-table td, .main-table th { 
+          border: 1px solid #000; 
+          padding: 8px; 
+          vertical-align: top; 
+          word-wrap: break-word;
+        }
+        .header-row { 
+          background-color: #f0f0f0; 
+          font-weight: bold; 
+          text-align: center; 
+          height: 8%;
+        }
+        .instruction-row { 
+          font-weight: bold; 
+          padding: 10px; 
+          height: 8%;
+        }
+        .question-text { 
+          padding: 10px; 
+          font-weight: normal; 
+          height: 12%;
+        }
+        .question-1 {
+          height: 15%; /* Extra space for question 1 with sub-items */
+        }
+        .sub-items { 
+          margin-left: 10px; 
+          margin-top: 5px; 
+          font-size: 10px; 
+          line-height: 1.4; 
+        }
+        .comments-label { 
+          font-weight: bold; 
+          padding: 8px; 
+          height: 5%;
+        }
+        .comments-area { 
+          height: 15%; 
+          padding: 10px; 
+          vertical-align: top;
+        }
+        .signature-row { 
+          height: 15%; 
+          text-align: center; 
+          font-weight: bold; 
+          vertical-align: middle;
+          padding: 12px;
+        }
+        .footer-info { 
+          font-size: 9px; 
+          height: 5%;
+          margin-top: 5px;
+        }
+        .footer-left { 
+          float: left; 
+        }
+        .footer-right { 
+          float: right; 
+        }
+        .clear { 
+          clear: both; 
+        }
+        @media print { 
+          * {
+            box-sizing: border-box;
+          }
+          html, body { 
+            margin: 0; 
+            padding: 0;
+            height: 100%;
+            font-size: 10px;
+            -webkit-print-color-adjust: exact;
+            color-adjust: exact;
+          }
+          .header {
+            height: 30px !important;
+            margin-bottom: 5px !important;
+            font-size: 14px !important;
+          }
+          .main-table {
+            height: 70vh !important;
+            page-break-inside: avoid;
+            table-layout: fixed !important;
+          }
+          .header-row { 
+            height: 30px !important;
+          }
+          .instruction-row { 
+            height: 35px !important;
+            font-size: 10px !important;
+          }
+          .question-text { 
+            height: 35px !important;
+            font-size: 10px !important;
+            padding: 4px !important;
+          }
+          .question-1 {
+            height: 50px !important;
+          }
+          .sub-items {
+            font-size: 9px !important;
+            line-height: 1.2 !important;
+            margin-top: 2px !important;
+          }
+          .comments-label { 
+            height: 20px !important;
+            font-size: 10px !important;
+          }
+          .comments-area { 
+            height: 45px !important;
+            font-size: 10px !important;
+          }
+          .signature-row { 
+            height: 55px !important;
+            font-size: 10px !important;
+          }
+          .footer-info {
+            height: 30px !important;
+            position: fixed;
+            bottom: 5px;
+            width: calc(100% - 20px);
+            left: 10px;
+            font-size: 8px !important;
+            margin-top: 20px !important;
+          }
+          @page {
+            size: letter;
+            margin: 0.4in;
+          }
+        }
       </style>
     </head>
     <body>
@@ -273,7 +413,7 @@ export default function PreOperationalChecklist() {
         
         <!-- Question 1 -->
         <tr>
-          <td colspan="5" class="question-text">
+          <td colspan="5" class="question-text question-1">
             <strong>1. Line Personals meet GMP requirements</strong>
             <div class="sub-items">
               • No signs of illness, jewelry, nail polish, electronics, personal items, food or drink<br>
@@ -282,7 +422,7 @@ export default function PreOperationalChecklist() {
               • Wearing hair-restraints, beard nets and safety shoes, vest & gloves (necessary)
             </div>
           </td>
-          <td style="text-align: center; font-weight: bold;">${data.linePersonnelCheck === 'yes' ? 'YES' : data.linePersonnelCheck === 'no' ? 'NO' : ''}</td>
+          <td style="text-align: center; font-weight: bold; font-size: 14px;">${data.linePersonnelCheck === 'yes' ? 'YES' : data.linePersonnelCheck === 'no' ? 'NO' : ''}</td>
         </tr>
         
         <!-- Question 2 -->
@@ -290,7 +430,7 @@ export default function PreOperationalChecklist() {
           <td colspan="5" class="question-text">
             <strong>2. Equipment, Fillers, tables, and secondary equipment are cleaned and sanitized</strong>
           </td>
-          <td style="text-align: center; font-weight: bold;">${data.equipmentCleaned === 'yes' ? 'YES' : data.equipmentCleaned === 'no' ? 'NO' : ''}</td>
+          <td style="text-align: center; font-weight: bold; font-size: 14px;">${data.equipmentCleaned === 'yes' ? 'YES' : data.equipmentCleaned === 'no' ? 'NO' : ''}</td>
         </tr>
         
         <!-- Question 3 -->
@@ -299,7 +439,7 @@ export default function PreOperationalChecklist() {
             <strong>3. Equipment, fillers, tables, and secondary equipment has been checked and shows no signs of wear or damage</strong><br>
             <span style="font-style: italic; margin-left: 20px;">If any damage, issue Maintenance Request</span>
           </td>
-          <td style="text-align: center; font-weight: bold;">${data.equipmentChecked === 'yes' ? 'YES' : data.equipmentChecked === 'no' ? 'NO' : ''}</td>
+          <td style="text-align: center; font-weight: bold; font-size: 14px;">${data.equipmentChecked === 'yes' ? 'YES' : data.equipmentChecked === 'no' ? 'NO' : ''}</td>
         </tr>
         
         <!-- Question 4 -->
@@ -307,7 +447,7 @@ export default function PreOperationalChecklist() {
           <td colspan="5" class="question-text">
             <strong>4. Floors around work area are clear of any unrelated packaging, product, samples</strong>
           </td>
-          <td style="text-align: center; font-weight: bold;">${data.floorsCleared === 'yes' ? 'YES' : data.floorsCleared === 'no' ? 'NO' : ''}</td>
+          <td style="text-align: center; font-weight: bold; font-size: 14px;">${data.floorsCleared === 'yes' ? 'YES' : data.floorsCleared === 'no' ? 'NO' : ''}</td>
         </tr>
         
         <!-- Question 5 -->
@@ -315,7 +455,7 @@ export default function PreOperationalChecklist() {
           <td colspan="5" class="question-text">
             <strong>5. All glass / brittle plastic (i.e., gauges, dials, eye glasses, magnifying glass) on or near equipment are intact</strong>
           </td>
-          <td style="text-align: center; font-weight: bold;">${data.glassIntact === 'yes' ? 'YES' : data.glassIntact === 'no' ? 'NO' : ''}</td>
+          <td style="text-align: center; font-weight: bold; font-size: 14px;">${data.glassIntact === 'yes' ? 'YES' : data.glassIntact === 'no' ? 'NO' : ''}</td>
         </tr>
         
         <!-- Question 6 -->
@@ -323,7 +463,7 @@ export default function PreOperationalChecklist() {
           <td colspan="5" class="question-text">
             <strong>6. All lights are functioning and intact.</strong>
           </td>
-          <td style="text-align: center; font-weight: bold;">${data.lightsWorking === 'yes' ? 'YES' : data.lightsWorking === 'no' ? 'NO' : ''}</td>
+          <td style="text-align: center; font-weight: bold; font-size: 14px;">${data.lightsWorking === 'yes' ? 'YES' : data.lightsWorking === 'no' ? 'NO' : ''}</td>
         </tr>
         
         <!-- Question 7 -->
@@ -331,7 +471,7 @@ export default function PreOperationalChecklist() {
           <td colspan="5" class="question-text">
             <strong>7. All documentation for production is available on the line</strong>
           </td>
-          <td style="text-align: center; font-weight: bold;">${data.documentationAvailable === 'yes' ? 'YES' : data.documentationAvailable === 'no' ? 'NO' : ''}</td>
+          <td style="text-align: center; font-weight: bold; font-size: 14px;">${data.documentationAvailable === 'yes' ? 'YES' : data.documentationAvailable === 'no' ? 'NO' : ''}</td>
         </tr>
         
         <!-- Comments -->
