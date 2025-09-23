@@ -688,13 +688,13 @@ export default function JobLineupRequest() {
                     <table className="min-w-full bg-white border border-gray-200 rounded-lg">
                       <thead className="bg-gray-50">
                         <tr>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Submit Time</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Machine Name</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">GD Number</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Actions</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Operator Name</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Actions</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Submit Time</th>
                         </tr>
                       </thead>
                       <tbody className="bg-white divide-y divide-gray-200">
@@ -720,30 +720,12 @@ export default function JobLineupRequest() {
                               className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-blue-50 transition-colors duration-150`}
                             >
                               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                {submitTime}
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                 {request.machineName}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                                 {request.gdNumber}
                               </td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                {request.customerName}
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                {request.operatorName || '-'}
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${
-                                  request.status === 'Completed' ? 'bg-green-100 text-green-800' :
-                                  request.status === 'In Progress' ? 'bg-orange-100 text-orange-800' :
-                                  request.status === 'On Hold' ? 'bg-red-100 text-red-800' :
-                                  'bg-yellow-100 text-yellow-800'
-                                }`}>
-                                  {request.status}
-                                </span>
-                              </td>
+
                               <td className="px-6 py-4 whitespace-nowrap text-sm">
                                 {request.status !== 'Completed' && (
                                   <button
@@ -756,6 +738,26 @@ export default function JobLineupRequest() {
                                 {request.status === 'Completed' && (
                                   <span className="text-green-600 font-medium">✓ Done</span>
                                 )}
+                              </td>
+
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${
+                                  request.status === 'Completed' ? 'bg-green-100 text-green-800' :
+                                  request.status === 'In Progress' ? 'bg-orange-100 text-orange-800' :
+                                  request.status === 'On Hold' ? 'bg-red-100 text-red-800' :
+                                  'bg-yellow-100 text-yellow-800'
+                                }`}>
+                                  {request.status}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                                {request.customerName}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                                {request.operatorName || '-'}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                {submitTime}
                               </td>
                             </tr>
                           );
