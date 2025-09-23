@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../context/authContext/page';
 import Header from '../loggedIn/header/page';
@@ -17,26 +17,28 @@ export default function JobLineupRequest() {
   const [requests, setRequests] = useState([]);
   const [userRole, setUserRole] = useState('');
   const [canViewRequests, setCanViewRequests] = useState(false);
-  const [selectedRequest, setSelectedRequest] = useState(null);
-  const [showDetails, setShowDetails] = useState(false);
   const [selectedMachine, setSelectedMachine] = useState('');
   const [filteredRequests, setFilteredRequests] = useState([]);
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [selectedRequestId, setSelectedRequestId] = useState(null);
   
   const [formData, setFormData] = useState({
     machineName: '',
     gdNumber: '',
     customerName: '',
-    jobDescription: '',
-    priority: 'Normal',
-    requestedBy: '',
-    requestDate: new Date().toISOString().split('T')[0],
-    estimatedDuration: '',
-    notes: '',
-    requiredCompletionDate: '',
-    materialType: '',
-    quantity: '',
-    specialInstructions: ''
+    operatorName: ''
   });
+
+  // Helper function to get today's date in YYYY-MM-DD format
+  const getTodayDate = () => {
+    const today = new Date();
+    return today.toISOString().split('T')[0];
+  };
+
+  // Helper function to check if a date is today
+  const isToday = (dateString) => {
+    return dateString === getTodayDate();
+  };
 
   // Check user permissions
   useEffect(() => {
@@ -62,6 +64,13 @@ export default function JobLineupRequest() {
         setCanViewRequests(false);
         setUserRole('general');
       }
+      
+      // Auto-fill operator name from username
+      const username = userEmail.split('@')[0];
+      setFormData(prev => ({
+        ...prev,
+        operatorName: username
+      }));
     }
   }, [currentUser]);
 
@@ -85,38 +94,31 @@ export default function JobLineupRequest() {
         throw new Error('Please fill in Machine Name, GD Number, and Customer Name');
       }
 
-      // Auto-fill requestedBy if empty
-      const requestedByName = formData.requestedBy || currentUser.email.split('@')[0];
+      const currentTime = new Date();
+      const requestId = `JLR-${Date.now()}`;
 
       // Add document to Firebase
       const jobRequestsRef = collection(db, 'jobLineupRequests');
-      const docRef = await addDoc(jobRequestsRef, {
+      await addDoc(jobRequestsRef, {
         ...formData,
-        requestedBy: requestedByName,
         status: 'Pending',
-        submittedAt: new Date(),
-        requestId: `JLR-${Date.now()}`,
+        submittedAt: currentTime,
+        requestId: requestId,
         submittedBy: currentUser.email,
-        lastUpdated: new Date()
+        requestDate: getTodayDate(),
+        // Add timestamp for better sorting
+        timestamp: currentTime.getTime()
       });
 
-      setSuccess(`Job request added successfully! Request ID: JLR-${Date.now()}`);
+      setSuccess(`Job request added successfully! Request ID: ${requestId}`);
       
-      // Reset form
+      // Reset form (keep operator name)
+      const username = currentUser.email.split('@')[0];
       setFormData({
         machineName: '',
         gdNumber: '',
         customerName: '',
-        jobDescription: '',
-        priority: 'Normal',
-        requestedBy: '',
-        requestDate: new Date().toISOString().split('T')[0],
-        estimatedDuration: '',
-        notes: '',
-        requiredCompletionDate: '',
-        materialType: '',
-        quantity: '',
-        specialInstructions: ''
+        operatorName: username
       });
 
     } catch (err) {
@@ -132,19 +134,60 @@ export default function JobLineupRequest() {
     
     try {
       const jobRequestsRef = collection(db, 'jobLineupRequests');
-      const q = query(jobRequestsRef, orderBy('machineName', 'asc'));
+      
+      // Get today's date for filtering
+      const todayDate = getTodayDate();
+      
+      // Query to get only today's requests, ordered by timestamp (latest first)
+      const q = query(
+        jobRequestsRef, 
+        where('requestDate', '==', todayDate),
+        orderBy('timestamp', 'desc')
+      );
+      
       const querySnapshot = await getDocs(q);
       
       const requestsData = [];
       querySnapshot.forEach((doc) => {
-        requestsData.push({ id: doc.id, ...doc.data() });
+        const data = doc.data();
+        requestsData.push({ id: doc.id, ...data });
       });
       
       setRequests(requestsData);
       // Apply machine filter if selected
       filterRequestsByMachine(requestsData, selectedMachine);
     } catch (err) {
-      setError('Error fetching requests: ' + err.message);
+      // If timestamp field doesn't exist in old documents, fall back to original query
+      try {
+        const jobRequestsRef = collection(db, 'jobLineupRequests');
+        const todayDate = getTodayDate();
+        
+        // Fallback query without timestamp ordering
+        const q = query(
+          jobRequestsRef, 
+          where('requestDate', '==', todayDate)
+        );
+        
+        const querySnapshot = await getDocs(q);
+        
+        const requestsData = [];
+        querySnapshot.forEach((doc) => {
+          const data = doc.data();
+          requestsData.push({ id: doc.id, ...data });
+        });
+        
+        // Sort by submittedAt if available, or by document creation time
+        requestsData.sort((a, b) => {
+          const timeA = a.submittedAt?.toDate?.() || new Date(a.submittedAt) || new Date(0);
+          const timeB = b.submittedAt?.toDate?.() || new Date(b.submittedAt) || new Date(0);
+          return timeB - timeA; // Latest first
+        });
+        
+        setRequests(requestsData);
+        filterRequestsByMachine(requestsData, selectedMachine);
+      } catch (fallbackErr) {
+        setError('Error fetching requests: ' + fallbackErr.message);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -168,30 +211,32 @@ export default function JobLineupRequest() {
     filterRequestsByMachine(requests, machine);
   };
 
-  // Get unique machine names for the filter dropdown
-  const getUniqueMachines = () => {
-    const machines = [...new Set(requests.map(request => request.machineName))];
-    return machines.sort();
+  // Get machine options for the filter dropdown
+  const getMachineOptions = () => {
+    return ['CD3', 'CD4', 'CD5', 'CD6'];
   };
 
-  const updateRequestStatus = async (requestId, newStatus) => {
+  const handleCompleteAction = (requestId) => {
+    setSelectedRequestId(requestId);
+    setShowCompleteModal(true);
+  };
+
+  const updateRequestStatus = async (status) => {
     try {
-      const requestRef = doc(db, 'jobLineupRequests', requestId);
+      const requestRef = doc(db, 'jobLineupRequests', selectedRequestId);
       await updateDoc(requestRef, {
-        status: newStatus,
-        lastUpdated: new Date()
+        status: status,
+        lastUpdated: new Date(),
+        completedBy: currentUser.email
       });
       
-      setSuccess(`Request status updated to: ${newStatus}`);
+      setSuccess(`Request marked as ${status}`);
+      setShowCompleteModal(false);
+      setSelectedRequestId(null);
       fetchRequests(); // Refresh the list
     } catch (err) {
       setError('Error updating status: ' + err.message);
     }
-  };
-
-  const viewRequestDetails = (request) => {
-    setSelectedRequest(request);
-    setShowDetails(true);
   };
 
   useEffect(() => {
@@ -205,118 +250,37 @@ export default function JobLineupRequest() {
     filterRequestsByMachine(requests, selectedMachine);
   }, [selectedMachine, requests]);
 
-  // Request Details Modal
-  if (showDetails && selectedRequest) {
+  // Complete Modal
+  if (showCompleteModal) {
     return (
-      <div className="flex flex-col min-h-screen">
-        <Header />
-        
-        <main className="flex-grow bg-gradient-to-r from-blue-50 to-indigo-100 py-12">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            {/* Back Button */}
-            <div className="mb-8">
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+          <div className="bg-gradient-to-r from-green-400 to-emerald-400 px-6 py-4 rounded-t-lg">
+            <h2 className="text-xl font-bold text-white">Complete Task</h2>
+          </div>
+          
+          <div className="p-6">
+            <p className="text-gray-700 mb-6">Mark this job request as completed?</p>
+            
+            <div className="flex space-x-4">
               <button
-                onClick={() => setShowDetails(false)}
-                className="inline-flex items-center px-4 py-2 bg-white rounded-lg shadow-md hover:bg-gray-50 text-gray-800 transition-colors duration-200"
+                onClick={() => {
+                  setShowCompleteModal(false);
+                  setSelectedRequestId(null);
+                }}
+                className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors duration-200"
               >
-                <svg className="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
-                </svg>
-                Back to Requests
+                Cancel
+              </button>
+              <button
+                onClick={() => updateRequestStatus('Completed')}
+                className="flex-1 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors duration-200"
+              >
+                Complete
               </button>
             </div>
-
-            <div className="bg-white shadow-xl rounded-lg overflow-hidden">
-              {/* Header */}
-              <div className="bg-gradient-to-r from-purple-400 to-purple-500 px-6 py-4">
-                <h1 className="text-3xl font-bold text-white">Request Details</h1>
-                <p className="text-purple-100 mt-1">Request ID: {selectedRequest.requestId}</p>
-              </div>
-
-              {/* Details Content */}
-              <div className="px-6 py-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="bg-gray-50 p-4 rounded-lg">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-3">Basic Information</h3>
-                    <div className="space-y-2">
-                      <p><span className="font-medium">Machine Name:</span> {selectedRequest.machineName}</p>
-                      <p><span className="font-medium">GD Number:</span> {selectedRequest.gdNumber}</p>
-                      <p><span className="font-medium">Customer:</span> {selectedRequest.customerName}</p>
-                      <p><span className="font-medium">Priority:</span> 
-                        <span className={`ml-2 px-2 py-1 text-xs font-semibold rounded-full ${
-                          selectedRequest.priority === 'Critical' ? 'bg-red-100 text-red-800' :
-                          selectedRequest.priority === 'High' ? 'bg-orange-100 text-orange-800' :
-                          selectedRequest.priority === 'Normal' ? 'bg-blue-100 text-blue-800' :
-                          'bg-gray-100 text-gray-800'
-                        }`}>
-                          {selectedRequest.priority}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="bg-gray-50 p-4 rounded-lg">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-3">Request Details</h3>
-                    <div className="space-y-2">
-                      <p><span className="font-medium">Requested By:</span> {selectedRequest.requestedBy}</p>
-                      <p><span className="font-medium">Request Date:</span> {selectedRequest.requestDate}</p>
-                      <p><span className="font-medium">Duration:</span> {selectedRequest.estimatedDuration ? `${selectedRequest.estimatedDuration}h` : 'Not specified'}</p>
-                      <p><span className="font-medium">Status:</span> 
-                        <span className="ml-2 px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">
-                          {selectedRequest.status}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-
-                  {selectedRequest.jobDescription && (
-                    <div className="md:col-span-2 bg-gray-50 p-4 rounded-lg">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-3">Job Description</h3>
-                      <p className="text-gray-700">{selectedRequest.jobDescription}</p>
-                    </div>
-                  )}
-
-                  {selectedRequest.notes && (
-                    <div className="md:col-span-2 bg-gray-50 p-4 rounded-lg">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-3">Notes</h3>
-                      <p className="text-gray-700">{selectedRequest.notes}</p>
-                    </div>
-                  )}
-
-                  {(userRole === 'diecutting' || userRole === 'shipping') && (
-                    <div className="md:col-span-2 bg-blue-50 p-4 rounded-lg">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-3">
-                        {userRole === 'diecutting' ? 'Die Cutting Actions' : 'Shipping Actions'}
-                      </h3>
-                      <div className="flex space-x-3">
-                        <button
-                          onClick={() => updateRequestStatus(selectedRequest.id, 'In Progress')}
-                          className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors duration-200"
-                        >
-                          Mark In Progress
-                        </button>
-                        <button
-                          onClick={() => updateRequestStatus(selectedRequest.id, 'Completed')}
-                          className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors duration-200"
-                        >
-                          Mark Completed
-                        </button>
-                        <button
-                          onClick={() => updateRequestStatus(selectedRequest.id, 'On Hold')}
-                          className="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors duration-200"
-                        >
-                          Put On Hold
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
           </div>
-        </main>
-        
-        <Footer />
+        </div>
       </div>
     );
   }
@@ -383,8 +347,8 @@ export default function JobLineupRequest() {
                       <svg className="w-12 h-12 mb-3 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                       </svg>
-                      <h2 className="text-2xl font-bold text-center text-blue-700">View Requests</h2>
-                      <p className="text-sm text-blue-600 text-center mt-2">View all job requests by machine</p>
+                      <h2 className="text-2xl font-bold text-center text-blue-700">View Today's Requests</h2>
+                      <p className="text-sm text-blue-600 text-center mt-2">View today's job requests by machine</p>
                     </button>
                   </div>
                 ) : (
@@ -426,14 +390,14 @@ export default function JobLineupRequest() {
     );
   }
 
-  // Add Request View (Available for all users)
+  // Add Request View - Simplified
   if (currentView === 'add') {
     return (
       <div className="flex flex-col min-h-screen">
         <Header />
         
         <main className="flex-grow bg-gradient-to-r from-blue-50 to-indigo-100 py-12">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             {/* Back Button */}
             <div className="mb-8">
               <button
@@ -479,25 +443,29 @@ export default function JobLineupRequest() {
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-8">
-                  {/* Required Information */}
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  {/* Simplified Form */}
                   <div className="bg-gray-50 p-6 rounded-lg">
-                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Required Information</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Job Request Information</h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div>
                         <label htmlFor="machineName" className="block text-sm font-medium text-gray-700 mb-1">
                           Machine Name <span className="text-red-500">*</span>
                         </label>
-                        <input
-                          type="text"
+                        <select
                           id="machineName"
                           name="machineName"
                           value={formData.machineName}
                           onChange={handleInputChange}
                           required
                           className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Machine name/number"
-                        />
+                        >
+                          <option value="">Select Machine</option>
+                          <option value="CD3">CD3</option>
+                          <option value="CD4">CD4</option>
+                          <option value="CD5">CD5</option>
+                          <option value="CD6">CD6</option>
+                        </select>
                       </div>
 
                       <div>
@@ -512,7 +480,7 @@ export default function JobLineupRequest() {
                           onChange={handleInputChange}
                           required
                           className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="GD identification number"
+                          placeholder="Enter GD number"
                         />
                       </div>
 
@@ -528,175 +496,22 @@ export default function JobLineupRequest() {
                           onChange={handleInputChange}
                           required
                           className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Customer name"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Job Details */}
-                  <div className="bg-gray-50 p-6 rounded-lg">
-                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Job Details</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="md:col-span-2">
-                        <label htmlFor="jobDescription" className="block text-sm font-medium text-gray-700 mb-1">
-                          Job Description
-                        </label>
-                        <textarea
-                          id="jobDescription"
-                          name="jobDescription"
-                          value={formData.jobDescription}
-                          onChange={handleInputChange}
-                          rows="3"
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Detailed description of the job requirements..."
+                          placeholder="Enter customer name"
                         />
                       </div>
 
                       <div>
-                        <label htmlFor="materialType" className="block text-sm font-medium text-gray-700 mb-1">
-                          Material Type
+                        <label htmlFor="operatorName" className="block text-sm font-medium text-gray-700 mb-1">
+                          Operator Name
                         </label>
                         <input
                           type="text"
-                          id="materialType"
-                          name="materialType"
-                          value={formData.materialType}
+                          id="operatorName"
+                          name="operatorName"
+                          value={formData.operatorName}
                           onChange={handleInputChange}
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Type of material"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="quantity" className="block text-sm font-medium text-gray-700 mb-1">
-                          Quantity
-                        </label>
-                        <input
-                          type="number"
-                          id="quantity"
-                          name="quantity"
-                          value={formData.quantity}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Number of pieces"
-                        />
-                      </div>
-
-                      <div className="md:col-span-2">
-                        <label htmlFor="specialInstructions" className="block text-sm font-medium text-gray-700 mb-1">
-                          Special Instructions
-                        </label>
-                        <textarea
-                          id="specialInstructions"
-                          name="specialInstructions"
-                          value={formData.specialInstructions}
-                          onChange={handleInputChange}
-                          rows="2"
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Any special handling or processing instructions..."
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Schedule & Priority */}
-                  <div className="bg-gray-50 p-6 rounded-lg">
-                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Schedule & Priority</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                      <div>
-                        <label htmlFor="priority" className="block text-sm font-medium text-gray-700 mb-1">
-                          Priority
-                        </label>
-                        <select
-                          id="priority"
-                          name="priority"
-                          value={formData.priority}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                        >
-                          <option value="Low">Low</option>
-                          <option value="Normal">Normal</option>
-                          <option value="High">High</option>
-                          <option value="Critical">Critical</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label htmlFor="requestDate" className="block text-sm font-medium text-gray-700 mb-1">
-                        </label>
-                        <input
-                          type="date"
-                          id="requestDate"
-                          name="requestDate"
-                          value={formData.requestDate}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="requiredCompletionDate" className="block text-sm font-medium text-gray-700 mb-1">
-                          Required Completion
-                        </label>
-                        <input
-                          type="date"
-                          id="requiredCompletionDate"
-                          name="requiredCompletionDate"
-                          value={formData.requiredCompletionDate}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="estimatedDuration" className="block text-sm font-medium text-gray-700 mb-1">
-                          Duration (hours)
-                        </label>
-                        <input
-                          type="number"
-                          id="estimatedDuration"
-                          name="estimatedDuration"
-                          value={formData.estimatedDuration}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Hours"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Additional Information */}
-                  <div className="bg-gray-50 p-6 rounded-lg">
-                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Additional Information</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <label htmlFor="requestedBy" className="block text-sm font-medium text-gray-700 mb-1">
-                          Requested By
-                        </label>
-                        <input
-                          type="text"
-                          id="requestedBy"
-                          name="requestedBy"
-                          value={formData.requestedBy}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Your name (auto-filled if empty)"
-                        />
-                      </div>
-
-                      <div className="md:col-span-2">
-                        <label htmlFor="notes" className="block text-sm font-medium text-gray-700 mb-1">
-                          Additional Notes
-                        </label>
-                        <textarea
-                          id="notes"
-                          name="notes"
-                          value={formData.notes}
-                          onChange={handleInputChange}
-                          rows="3"
-                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
-                          placeholder="Any additional notes or comments..."
+                          className="w-full px-4 py-2 bg-gray-100 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
+                          placeholder="Operator name"
                         />
                       </div>
                     </div>
@@ -740,7 +555,7 @@ export default function JobLineupRequest() {
     );
   }
 
-  // View Requests (Only for authorized users: senthuran@shipping.com and sujay@diecutting.com)
+  // View Requests - Simplified Dashboard (Today's requests only, latest first)
   if (currentView === 'view' && canViewRequests) {
     return (
       <div className="flex flex-col min-h-screen">
@@ -764,20 +579,16 @@ export default function JobLineupRequest() {
             <div className="bg-white shadow-xl rounded-lg overflow-hidden">
               {/* Header */}
               <div className="bg-gradient-to-r from-blue-400 to-indigo-400 px-6 py-4">
-                <h1 className="text-3xl font-bold text-white">Job Requests Dashboard</h1>
-                <p className="text-blue-100 mt-1">All requests ordered by machine name</p>
-                {userRole === 'shipping' && (
-                  <p className="text-blue-200 text-sm mt-1">🚚 Shipping Department Access</p>
-                )}
-                {userRole === 'diecutting' && (
-                  <p className="text-blue-200 text-sm mt-1">⚙️ Die Cutting Department Access</p>
-                )}
+                <h1 className="text-3xl font-bold text-white">Today's Job Requests Dashboard</h1>
+                <p className="text-blue-100 mt-1">
+                  Showing requests for {getTodayDate()} (Latest first)
+                </p>
               </div>
 
               {/* Content */}
               <div className="px-6 py-8">
                 {/* Status Messages */}
-                {error && !error.includes('Access denied') && (
+                {error && (
                   <div className="mb-6 bg-red-50 border-l-4 border-red-500 p-4 rounded">
                     <div className="flex">
                       <svg className="h-5 w-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -800,106 +611,52 @@ export default function JobLineupRequest() {
                 )}
 
                 {/* Controls */}
-                <div className="mb-6 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                   <div>
                     <h2 className="text-xl font-semibold text-gray-900">
-                      Job Requests ({filteredRequests.length})
+                      Today's Requests ({filteredRequests.length})
                       {selectedMachine && (
                         <span className="text-sm font-normal text-gray-600 ml-2">
                           - Filtered by: {selectedMachine}
                         </span>
                       )}
                     </h2>
-                    <p className="text-sm text-gray-600 mt-1">Click on any request to view detailed information</p>
                   </div>
                   
-                  <div className="flex flex-col sm:flex-row gap-4 w-full lg:w-auto">
+                  <div className="flex gap-4">
                     {/* Machine Filter Dropdown */}
-                    <div className="min-w-48">
-                      <label htmlFor="machineFilter" className="block text-xs font-medium text-gray-700 mb-1">
-                        Filter by Machine
-                      </label>
-                      <select
-                        id="machineFilter"
-                        value={selectedMachine}
-                        onChange={(e) => handleMachineFilterChange(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 hover:border-blue-300 transition-colors duration-200"
-                      >
-                        <option value="">All Machines</option>
-                        {getUniqueMachines().map((machine) => (
-                          <option key={machine} value={machine}>
-                            {machine}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <select
+                      value={selectedMachine}
+                      onChange={(e) => handleMachineFilterChange(e.target.value)}
+                      className="px-3 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    >
+                      <option value="">All Machines</option>
+                      {getMachineOptions().map((machine) => (
+                        <option key={machine} value={machine}>
+                          {machine}
+                        </option>
+                      ))}
+                    </select>
 
                     {/* Refresh Button */}
-                    <div className="flex flex-col justify-end">
-                      <button
-                        onClick={fetchRequests}
-                        disabled={isLoading}
-                        className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200 disabled:opacity-50 whitespace-nowrap"
-                      >
-                        {isLoading ? (
-                          <span className="flex items-center">
-                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                            Refreshing...
-                          </span>
-                        ) : (
-                          <span className="flex items-center">
-                            <svg className="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            Refresh
-                          </span>
-                        )}
-                      </button>
-                    </div>
+                    <button
+                      onClick={fetchRequests}
+                      disabled={isLoading}
+                      className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200 disabled:opacity-50"
+                    >
+                      {isLoading ? 'Refreshing...' : 'Refresh'}
+                    </button>
                   </div>
                 </div>
 
-                {/* Summary Cards */}
-                {filteredRequests.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-                    <div className="bg-blue-50 p-4 rounded-lg">
-                      <h3 className="text-sm font-medium text-blue-800">
-                        {selectedMachine ? `${selectedMachine} Requests` : 'Total Requests'}
-                      </h3>
-                      <p className="text-2xl font-bold text-blue-900">{filteredRequests.length}</p>
-                    </div>
-                    <div className="bg-yellow-50 p-4 rounded-lg">
-                      <h3 className="text-sm font-medium text-yellow-800">Pending</h3>
-                      <p className="text-2xl font-bold text-yellow-900">
-                        {filteredRequests.filter(r => r.status === 'Pending').length}
-                      </p>
-                    </div>
-                    <div className="bg-orange-50 p-4 rounded-lg">
-                      <h3 className="text-sm font-medium text-orange-800">In Progress</h3>
-                      <p className="text-2xl font-bold text-orange-900">
-                        {filteredRequests.filter(r => r.status === 'In Progress').length}
-                      </p>
-                    </div>
-                    <div className="bg-green-50 p-4 rounded-lg">
-                      <h3 className="text-sm font-medium text-green-800">Completed</h3>
-                      <p className="text-2xl font-bold text-green-900">
-                        {filteredRequests.filter(r => r.status === 'Completed').length}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Requests List */}
+                {/* Requests Table */}
                 {isLoading ? (
                   <div className="text-center py-12">
                     <svg className="animate-spin h-12 w-12 mx-auto text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
-                    <p className="mt-4 text-gray-600">Loading job requests...</p>
+                    <p className="mt-4 text-gray-600">Loading today's job requests...</p>
                   </div>
                 ) : filteredRequests.length === 0 ? (
                   <div className="text-center py-12">
@@ -907,12 +664,15 @@ export default function JobLineupRequest() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                     </svg>
                     <h3 className="mt-4 text-lg font-medium text-gray-900">
-                      {selectedMachine ? `No requests found for ${selectedMachine}` : 'No job requests found'}
+                      {selectedMachine 
+                        ? `No requests found for ${selectedMachine} today` 
+                        : 'No job requests found for today'
+                      }
                     </h3>
                     <p className="mt-2 text-gray-600">
                       {selectedMachine 
-                        ? 'Try selecting a different machine or clear the filter to see all requests.' 
-                        : 'There are currently no job requests in the system.'
+                        ? 'Try selecting a different machine or clear the filter to see all today\'s requests.' 
+                        : 'There are currently no job requests for today.'
                       }
                     </p>
                     {selectedMachine && (
@@ -929,71 +689,78 @@ export default function JobLineupRequest() {
                     <table className="min-w-full bg-white border border-gray-200 rounded-lg">
                       <thead className="bg-gray-50">
                         <tr>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Machine</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Machine Name</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">GD Number</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Priority</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Requested By</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Date</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Actions</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Operator Name</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Submit Time</th>
                         </tr>
                       </thead>
                       <tbody className="bg-white divide-y divide-gray-200">
-                        {filteredRequests.map((request, index) => (
-                          <tr 
-                            key={request.id} 
-                            className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-blue-50 cursor-pointer transition-colors duration-150`}
-                            onClick={() => viewRequestDetails(request)}
-                          >
-                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                              {request.machineName}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                              {request.gdNumber}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                              {request.customerName}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${
-                                request.priority === 'Critical' ? 'bg-red-100 text-red-800' :
-                                request.priority === 'High' ? 'bg-orange-100 text-orange-800' :
-                                request.priority === 'Normal' ? 'bg-blue-100 text-blue-800' :
-                                'bg-gray-100 text-gray-800'
-                              }`}>
-                                {request.priority}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${
-                                request.status === 'Completed' ? 'bg-green-100 text-green-800' :
-                                request.status === 'In Progress' ? 'bg-orange-100 text-orange-800' :
-                                request.status === 'On Hold' ? 'bg-red-100 text-red-800' :
-                                'bg-yellow-100 text-yellow-800'
-                              }`}>
-                                {request.status}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                              {request.requestedBy || '-'}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                              {request.requestDate}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm">
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  viewRequestDetails(request);
-                                }}
-                                className="text-blue-600 hover:text-blue-800 font-medium"
-                              >
-                                View Details
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                        {filteredRequests.map((request, index) => {
+                          // Format the submit time
+                          let submitTime = 'N/A';
+                          if (request.submittedAt) {
+                            try {
+                              const date = request.submittedAt.toDate ? request.submittedAt.toDate() : new Date(request.submittedAt);
+                              submitTime = date.toLocaleTimeString('en-US', { 
+                                hour: '2-digit', 
+                                minute: '2-digit',
+                                hour12: true 
+                              });
+                            } catch (e) {
+                              submitTime = 'N/A';
+                            }
+                          }
+
+                          return (
+                            <tr 
+                              key={request.id} 
+                              className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-blue-50 transition-colors duration-150`}
+                            >
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                {request.machineName}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                                {request.gdNumber}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                {request.status !== 'Completed' && (
+                                  <button
+                                    onClick={() => handleCompleteAction(request.id)}
+                                    className="text-green-600 hover:text-green-800 font-medium px-3 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
+                                  >
+                                    Complete
+                                  </button>
+                                )}
+                                {request.status === 'Completed' && (
+                                  <span className="text-green-600 font-medium">✓ Done</span>
+                                )}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${
+                                  request.status === 'Completed' ? 'bg-green-100 text-green-800' :
+                                  request.status === 'In Progress' ? 'bg-orange-100 text-orange-800' :
+                                  request.status === 'On Hold' ? 'bg-red-100 text-red-800' :
+                                  'bg-yellow-100 text-yellow-800'
+                                }`}>
+                                  {request.status}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                                {request.customerName}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                                {request.operatorName || '-'}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                {submitTime}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
