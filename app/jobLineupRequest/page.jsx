@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc, where } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc, where, deleteDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../context/authContext/page';
 import Header from '../loggedIn/header/page';
@@ -20,6 +20,7 @@ export default function JobLineupRequest() {
   const [selectedMachine, setSelectedMachine] = useState('');
   const [filteredRequests, setFilteredRequests] = useState([]);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false); // State for delete modal
   const [selectedRequestId, setSelectedRequestId] = useState(null);
   
   const [formData, setFormData] = useState({
@@ -44,26 +45,9 @@ export default function JobLineupRequest() {
   useEffect(() => {
     if (currentUser) {
       const userEmail = currentUser.email;
-      
-      // Define users who can view requests
-      const viewRequestsUsers = [
-        'senthuran@shipping.com',
-        'sujay@diecutting.com'
-      ];
-      
-      // Check if user can view requests
-      if (viewRequestsUsers.includes(userEmail)) {
-        setCanViewRequests(true);
-        
-        if (userEmail === 'senthuran@shipping.com') {
-          setUserRole('shipping');
-        } else if (userEmail === 'sujay@diecutting.com') {
-          setUserRole('diecutting');
-        }
-      } else {
-        setCanViewRequests(false);
-        setUserRole('general');
-      }
+      // Allow all users to view requests
+      setCanViewRequests(true);
+      setUserRole('general');
       
       // Auto-fill operator name from username
       const username = userEmail.split('@')[0];
@@ -211,14 +195,30 @@ export default function JobLineupRequest() {
     filterRequestsByMachine(requests, machine);
   };
 
-  // Get machine options for the filter dropdown
+  // Get machine options for the filter dropdown based on user email
   const getMachineOptions = () => {
-    return ['CD3', 'CD4', 'CD5', 'CD6'];
+    if (currentUser && currentUser.email) {
+      const userEmail = currentUser.email.toLowerCase();
+      
+      if (userEmail.endsWith('diecutting.com')) {
+        return ['CD3', 'CD4', 'CD5', 'CD6'];
+      } else if (userEmail.endsWith('printing.com')) {
+        return ['CP1', 'CP2'];
+      }
+    }
+    
+    // Default: return all options
+    return ['CD3', 'CD4', 'CD5', 'CD6', 'CP1', 'CP2'];
   };
 
   const handleCompleteAction = (requestId) => {
     setSelectedRequestId(requestId);
     setShowCompleteModal(true);
+  };
+
+  const handleDeleteAction = (requestId) => {
+    setSelectedRequestId(requestId);
+    setShowDeleteModal(true);
   };
 
   const updateRequestStatus = async (status) => {
@@ -239,6 +239,22 @@ export default function JobLineupRequest() {
     }
   };
 
+  const deleteRequest = async () => {
+    if (!selectedRequestId) return;
+
+    try {
+      const requestRef = doc(db, 'jobLineupRequests', selectedRequestId);
+      await deleteDoc(requestRef);
+      
+      setSuccess('Request deleted successfully');
+      setShowDeleteModal(false);
+      setSelectedRequestId(null);
+      fetchRequests(); // Refresh the list
+    } catch (err) {
+      setError('Error deleting request: ' + err.message);
+    }
+  };
+
   useEffect(() => {
     if (currentView === 'view') {
       fetchRequests();
@@ -249,6 +265,41 @@ export default function JobLineupRequest() {
   useEffect(() => {
     filterRequestsByMachine(requests, selectedMachine);
   }, [selectedMachine, requests]);
+
+  // Delete Confirmation Modal
+  if (showDeleteModal) {
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+          <div className="bg-gradient-to-r from-red-500 to-orange-500 px-6 py-4 rounded-t-lg">
+            <h2 className="text-xl font-bold text-white">Confirm Deletion</h2>
+          </div>
+          
+          <div className="p-6">
+            <p className="text-gray-700 mb-6">Are you sure you want to permanently delete this job request? This action cannot be undone.</p>
+            
+            <div className="flex space-x-4">
+              <button
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setSelectedRequestId(null);
+                }}
+                className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors duration-200"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={deleteRequest}
+                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors duration-200"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Complete Modal
   if (showCompleteModal) {
@@ -310,24 +361,27 @@ export default function JobLineupRequest() {
               {/* Header */}
               <div className="bg-gradient-to-r from-blue-400 to-indigo-400 px-6 py-4">
                 <h1 className="text-3xl font-bold text-white">Job Line Up Management</h1>
-                <p className="text-blue-100 mt-1">
-                  {canViewRequests ? 'Choose an option to manage job requests' : 'Submit a new job request'}
-                </p>
-                {userRole === 'shipping' && (
-                  <p className="text-blue-200 text-sm mt-1">🚚 Shipping Department Access</p>
-                )}
-                {userRole === 'diecutting' && (
-                  <p className="text-blue-200 text-sm mt-1">⚙️ Die Cutting Department Access</p>
-                )}
-                {userRole === 'general' && (
-                  <p className="text-blue-200 text-sm mt-1">👤 General User Access</p>
-                )}
+                <p className="text-blue-100 mt-1">Choose an option to manage job requests</p>
               </div>
 
               {/* Options */}
               <div className="p-8">
-                {canViewRequests ? (
-                  // Show both options for authorized users
+                {currentUser && currentUser.email && currentUser.email.toLowerCase().endsWith('shipping.com') ? (
+                  // Shipping users see only View option
+                  <div className="flex justify-center">
+                    <button
+                      onClick={() => setCurrentView('view')}
+                      className="w-full max-w-md h-40 bg-gradient-to-r from-blue-100 to-indigo-100 text-gray-800 p-6 rounded-lg shadow-md hover:from-blue-200 hover:to-indigo-200 transition duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-200 focus:ring-opacity-50 flex flex-col items-center justify-center border-2 border-blue-200"
+                    >
+                      <svg className="w-12 h-12 mb-3 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                      </svg>
+                      <h2 className="text-2xl font-bold text-center text-blue-700">View Today{`'`}s Requests</h2>
+                      <p className="text-sm text-blue-600 text-center mt-2">View today{`'`}s job requests by machine</p>
+                    </button>
+                  </div>
+                ) : (
+                  // All other users see both options
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <button
                       onClick={() => setCurrentView('add')}
@@ -350,34 +404,6 @@ export default function JobLineupRequest() {
                       <h2 className="text-2xl font-bold text-center text-blue-700">View Today{`'`}s Requests</h2>
                       <p className="text-sm text-blue-600 text-center mt-2">View today{`'`}s job requests by machine</p>
                     </button>
-                  </div>
-                ) : (
-                  // Show only Add Request for general users
-                  <div className="flex justify-center">
-                    <button
-                      onClick={() => setCurrentView('add')}
-                      className="w-full max-w-md h-40 bg-gradient-to-r from-green-100 to-emerald-100 text-gray-800 p-6 rounded-lg shadow-md hover:from-green-200 hover:to-emerald-200 transition duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-green-200 focus:ring-opacity-50 flex flex-col items-center justify-center border-2 border-green-200"
-                    >
-                      <svg className="w-12 h-12 mb-3 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                      </svg>
-                      <h2 className="text-2xl font-bold text-center text-green-700">Add Job Request</h2>
-                      <p className="text-sm text-green-600 text-center mt-2">Create a new job lineup request</p>
-                    </button>
-                  </div>
-                )}
-
-                {/* Information for general users */}
-                {!canViewRequests && (
-                  <div className="mt-8 text-center">
-                    <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                      <p className="text-sm text-gray-600">
-                        <svg className="inline h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        You can submit job requests here. To view existing requests, contact the shipping or die cutting department.
-                      </p>
-                    </div>
                   </div>
                 )}
               </div>
@@ -461,10 +487,11 @@ export default function JobLineupRequest() {
                           className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
                         >
                           <option value="">Select Machine</option>
-                          <option value="CD3">CD3</option>
-                          <option value="CD4">CD4</option>
-                          <option value="CD5">CD5</option>
-                          <option value="CD6">CD6</option>
+                          {getMachineOptions().map((machine) => (
+                            <option key={machine} value={machine}>
+                              {machine}
+                            </option>
+                          ))}
                         </select>
                       </div>
 
@@ -556,7 +583,7 @@ export default function JobLineupRequest() {
   }
 
   // View Requests - Simplified Dashboard (Today's requests only, latest first)
-  if (currentView === 'view' && canViewRequests) {
+  if (currentView === 'view') {
     return (
       <div className="flex flex-col min-h-screen">
         <Header />
@@ -727,17 +754,28 @@ export default function JobLineupRequest() {
                               </td>
 
                               <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                {request.status !== 'Completed' && (
-                                  <button
-                                    onClick={() => handleCompleteAction(request.id)}
-                                    className="text-green-600 hover:text-green-800 font-medium px-3 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
-                                  >
-                                    Complete
-                                  </button>
-                                )}
-                                {request.status === 'Completed' && (
-                                  <span className="text-green-600 font-medium">✓ Done</span>
-                                )}
+                                <div className="flex items-center space-x-2">
+                                  {request.status !== 'Completed' && (
+                                    <button
+                                      onClick={() => handleCompleteAction(request.id)}
+                                      className="text-green-600 hover:text-green-800 font-medium px-3 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
+                                    >
+                                      Complete
+                                    </button>
+                                  )}
+                                  {request.status === 'Completed' && (
+                                    <span className="text-green-600 font-medium">✓ Done</span>
+                                  )}
+                                  {/* Delete Button - only show if not completed */}
+                                  {request.status !== 'Completed' && (
+                                    <button
+                                      onClick={() => handleDeleteAction(request.id)}
+                                      className="text-red-600 hover:text-red-800 font-medium px-3 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
+                                </div>
                               </td>
 
                               <td className="px-6 py-4 whitespace-nowrap">
