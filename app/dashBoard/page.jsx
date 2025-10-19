@@ -34,7 +34,11 @@ export default function Dashboard() {
   // State management
   const [showAddModal, setShowAddModal] = useState(false);
   const [showRemoveModal, setShowRemoveModal] = useState(false);
+  const [showJobDataModal, setShowJobDataModal] = useState(false);
+  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
   const [inventoryPlaces, setInventoryPlaces] = useState([]);
+  const [monthlyJobData, setMonthlyJobData] = useState([]);
+  const [selectedMonth, setSelectedMonth] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -211,6 +215,94 @@ export default function Dashboard() {
     }
   };
 
+  // Fetch monthly job lineup data
+  const fetchMonthlyJobData = async () => {
+    try {
+      setLoading(true);
+      const jobRequestsRef = collection(db, 'jobLineupRequests');
+      const querySnapshot = await getDocs(jobRequestsRef);
+      
+      const monthlyData = {};
+      
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        const requestDate = data.requestDate || data.submittedAt?.toDate?.()?.toISOString().split('T')[0];
+        
+        if (requestDate) {
+          const monthKey = requestDate.substring(0, 7); // YYYY-MM format
+          
+          if (!monthlyData[monthKey]) {
+            monthlyData[monthKey] = {
+              month: monthKey,
+              count: 0,
+              requests: []
+            };
+          }
+          
+          monthlyData[monthKey].count++;
+          monthlyData[monthKey].requests.push({
+            id: doc.id,
+            ...data
+          });
+        }
+      });
+      
+      // Convert to array and sort by month (newest first)
+      const sortedData = Object.values(monthlyData).sort((a, b) => b.month.localeCompare(a.month));
+      setMonthlyJobData(sortedData);
+      
+    } catch (err) {
+      console.error('Error fetching monthly job data:', err);
+      setError('Failed to load monthly job data');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Delete all data for a specific month
+  const deleteMonthData = async (monthKey) => {
+    try {
+      setSubmitting(true);
+      setError('');
+      
+      const monthData = monthlyJobData.find(data => data.month === monthKey);
+      if (!monthData) {
+        throw new Error('Month data not found');
+      }
+      
+      // Delete all requests for the selected month
+      const deletePromises = monthData.requests.map(request => 
+        deleteDoc(doc(db, 'jobLineupRequests', request.id))
+      );
+      
+      await Promise.all(deletePromises);
+      
+      setSuccess(`Successfully deleted ${monthData.count} job requests from ${monthKey}`);
+      setShowDeleteConfirmModal(false);
+      setSelectedMonth('');
+      
+      // Refresh the data
+      fetchMonthlyJobData();
+      
+      setTimeout(() => setSuccess(''), 5000);
+      
+    } catch (err) {
+      setError('Error deleting month data: ' + err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Format month for display
+  const formatMonth = (monthKey) => {
+    const [year, month] = monthKey.split('-');
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    return `${monthNames[parseInt(month) - 1]} ${year}`;
+  };
+
   if (!isAdmin) {
     return null;
   }
@@ -303,7 +395,7 @@ export default function Dashboard() {
           </div>
 
           {/* Management Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8">
             {/* Die Inventory Management */}
             <div className="bg-white rounded-lg shadow-lg border border-gray-200">
               <div className="p-6 border-b border-gray-200">
@@ -363,6 +455,30 @@ export default function Dashboard() {
                     </div>
                   )}
                 </div>
+              </div>
+            </div>
+
+            {/* Job Line Up Request Data Management */}
+            <div className="bg-white rounded-lg shadow-lg border border-gray-200">
+              <div className="p-6 border-b border-gray-200">
+                <div className="flex items-center">
+                  <ChartBarIcon className="h-6 w-6 text-blue-600" />
+                  <h2 className="ml-3 text-xl font-semibold text-gray-900">Manage Job Line Up Request Data</h2>
+                </div>
+                <p className="mt-2 text-gray-600">View monthly data and manage job requests</p>
+              </div>
+              
+              <div className="p-6">
+                <button
+                  onClick={() => {
+                    fetchMonthlyJobData();
+                    setShowJobDataModal(true);
+                  }}
+                  className="w-full flex items-center justify-center px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors duration-200 shadow-md"
+                >
+                  <DatabaseIcon className="h-5 w-5 mr-2" />
+                  View Monthly Data
+                </button>
               </div>
             </div>
           </div>
@@ -582,6 +698,139 @@ export default function Dashboard() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Job Data Management Modal */}
+      {showJobDataModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-10 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-medium text-gray-900">Job Line Up Request Data - Monthly Summary</h3>
+                <button
+                  onClick={() => setShowJobDataModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <XIcon className="h-5 w-5" />
+                </button>
+              </div>
+              
+              <div className="max-h-96 overflow-y-auto">
+                {monthlyJobData.length === 0 ? (
+                  <p className="text-gray-500 text-center py-8">No job request data found</p>
+                ) : (
+                  <div className="space-y-4">
+                    {monthlyJobData.map((monthData) => (
+                      <div key={monthData.month} className="border border-gray-200 rounded-lg p-4">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h4 className="text-lg font-semibold text-gray-900">
+                              {formatMonth(monthData.month)}
+                            </h4>
+                            <p className="text-sm text-gray-600">
+                              Total Requests: <span className="font-medium">{monthData.count}</span>
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => {
+                              setSelectedMonth(monthData.month);
+                              setShowDeleteConfirmModal(true);
+                            }}
+                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm transition-colors duration-200"
+                          >
+                            Delete Month Data
+                          </button>
+                        </div>
+                        
+                        {/* Sample of requests for this month */}
+                        <div className="mt-3 pt-3 border-t border-gray-100">
+                          <p className="text-xs text-gray-500 mb-2">Recent requests:</p>
+                          <div className="space-y-1">
+                            {monthData.requests.slice(0, 3).map((request) => (
+                              <div key={request.id} className="text-xs text-gray-600 bg-gray-50 p-2 rounded">
+                                <span className="font-medium">{request.machineName}</span> - 
+                                <span className="ml-1">{request.gdNumber}</span> - 
+                                <span className="ml-1">{request.customerName}</span>
+                                {request.requestDate && (
+                                  <span className="ml-2 text-gray-400">({request.requestDate})</span>
+                                )}
+                              </div>
+                            ))}
+                            {monthData.requests.length > 3 && (
+                              <p className="text-xs text-gray-400">
+                                +{monthData.requests.length - 3} more requests...
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              
+              <div className="flex justify-end pt-4 border-t border-gray-200 mt-4">
+                <button
+                  onClick={() => setShowJobDataModal(false)}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirmModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-medium text-gray-900">Confirm Deletion</h3>
+                <button
+                  onClick={() => {
+                    setShowDeleteConfirmModal(false);
+                    setSelectedMonth('');
+                  }}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <XIcon className="h-5 w-5" />
+                </button>
+              </div>
+              
+              <div className="mb-4">
+                <p className="text-gray-700">
+                  Are you sure you want to delete all job requests for{' '}
+                  <span className="font-semibold">{formatMonth(selectedMonth)}</span>?
+                </p>
+                <p className="text-sm text-red-600 mt-2">
+                  This action cannot be undone and will permanently remove all data for this month.
+                </p>
+              </div>
+              
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={() => {
+                    setShowDeleteConfirmModal(false);
+                    setSelectedMonth('');
+                  }}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => deleteMonthData(selectedMonth)}
+                  disabled={submitting}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md disabled:opacity-50"
+                >
+                  {submitting ? 'Deleting...' : 'Delete Month Data'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

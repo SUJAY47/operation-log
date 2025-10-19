@@ -2,7 +2,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc, where, deleteDoc } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { db, storage } from '../../firebase';
 import { useAuth } from '../context/authContext/page';
 import Header from '../loggedIn/header/page';
 import Footer from '../loggedIn/footer/page';
@@ -21,7 +22,56 @@ export default function JobLineupRequest() {
   const [filteredRequests, setFilteredRequests] = useState([]);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false); // State for delete modal
+  const [showImageModal, setShowImageModal] = useState(false);
+  const [showImagePreview, setShowImagePreview] = useState(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState('');
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [uploading, setUploading] = useState(false);
   const [selectedRequestId, setSelectedRequestId] = useState(null);
+
+  // Handle image upload to Firebase Storage
+  const handleImageUpload = async () => {
+    if (!selectedImage || !selectedRequestId) return;
+
+    setUploading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      // Create a unique filename with timestamp
+      const timestamp = Date.now();
+      const fileName = `${timestamp}_${selectedImage.name}`;
+      const imageRef = ref(storage, `jobImages/${selectedRequestId}/${fileName}`);
+      
+      // Upload the image
+      await uploadBytes(imageRef, selectedImage);
+      const downloadURL = await getDownloadURL(imageRef);
+
+      // Update the Firestore document with the image URL
+      const requestRef = doc(db, 'jobLineupRequests', selectedRequestId);
+      await updateDoc(requestRef, {
+        imageUrl: downloadURL,
+        imageName: fileName,
+        imageUploadedAt: new Date()
+      });
+
+      setSuccess('Image uploaded successfully!');
+      setShowImageModal(false);
+      setSelectedImage(null);
+      setSelectedRequestId(null);
+      fetchRequests(); // Refresh the list
+    } catch (err) {
+      setError('Error uploading image: ' + err.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Handle image preview
+  const handleImagePreview = (imageUrl) => {
+    setPreviewImageUrl(imageUrl);
+    setShowImagePreview(true);
+  };
   
   const [formData, setFormData] = useState({
     machineName: '',
@@ -74,8 +124,8 @@ export default function JobLineupRequest() {
 
     try {
       // Validate required fields
-      if (!formData.machineName || !formData.gdNumber || !formData.customerName) {
-        throw new Error('Please fill in Machine Name, GD Number, and Customer Name');
+      if (!formData.machineName || !formData.gdNumber) {
+        throw new Error('Please fill in Machine Name and GD Number');
       }
 
       const currentTime = new Date();
@@ -122,11 +172,11 @@ export default function JobLineupRequest() {
       // Get today's date for filtering
       const todayDate = getTodayDate();
       
-      // Query to get only today's requests, ordered by timestamp (latest first)
+      // Query to get only today's requests, ordered by timestamp (oldest first)
       const q = query(
         jobRequestsRef, 
         where('requestDate', '==', todayDate),
-        orderBy('timestamp', 'desc')
+        orderBy('timestamp', 'asc')
       );
       
       const querySnapshot = await getDocs(q);
@@ -164,7 +214,7 @@ export default function JobLineupRequest() {
         requestsData.sort((a, b) => {
           const timeA = a.submittedAt?.toDate?.() || new Date(a.submittedAt) || new Date(0);
           const timeB = b.submittedAt?.toDate?.() || new Date(b.submittedAt) || new Date(0);
-          return timeB - timeA; // Latest first
+          return timeA - timeB; // Oldest first
         });
         
         setRequests(requestsData);
@@ -296,6 +346,96 @@ export default function JobLineupRequest() {
               </button>
             </div>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Image Upload Modal
+  if (showImageModal) {
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+          <div className="bg-gradient-to-r from-purple-500 to-indigo-500 px-6 py-4 rounded-t-lg">
+            <h2 className="text-xl font-bold text-white">Add Image</h2>
+          </div>
+          
+          <div className="p-6">
+            <p className="text-gray-700 mb-4">Select an image to upload for this job request:</p>
+            
+            <input 
+              type="file" 
+              accept="image/*"
+              onChange={(e) => setSelectedImage(e.target.files[0])} 
+              className="mb-4 w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500" 
+            />
+            
+            {selectedImage && (
+              <p className="text-sm text-gray-600 mb-4">
+                Selected: {selectedImage.name}
+              </p>
+            )}
+            
+            <div className="flex space-x-4">
+              <button
+                onClick={() => {
+                  setShowImageModal(false);
+                  setSelectedImage(null);
+                  setSelectedRequestId(null);
+                }}
+                className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors duration-200"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleImageUpload}
+                disabled={!selectedImage || uploading}
+                className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {uploading ? (
+                  <span className="flex items-center justify-center">
+                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Uploading...
+                  </span>
+                ) : (
+                  'Upload Image'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Image Preview Modal
+  if (showImagePreview) {
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
+        <div className="relative max-w-4xl max-h-screen mx-4 p-4">
+          {/* Close button */}
+          <button
+            onClick={() => {
+              setShowImagePreview(false);
+              setPreviewImageUrl('');
+            }}
+            className="absolute top-2 right-2 z-10 bg-white rounded-full p-2 shadow-lg hover:bg-gray-100 transition-colors duration-200"
+          >
+            <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+          
+          {/* Image */}
+          <img
+            src={previewImageUrl}
+            alt="Job request image"
+            className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+            style={{ maxHeight: 'calc(100vh - 2rem)' }}
+          />
         </div>
       </div>
     );
@@ -513,7 +653,7 @@ export default function JobLineupRequest() {
 
                       <div>
                         <label htmlFor="customerName" className="block text-sm font-medium text-gray-700 mb-1">
-                          Customer Name <span className="text-red-500">*</span>
+                          Customer Name
                         </label>
                         <input
                           type="text"
@@ -521,7 +661,6 @@ export default function JobLineupRequest() {
                           name="customerName"
                           value={formData.customerName}
                           onChange={handleInputChange}
-                          required
                           className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
                           placeholder="Enter customer name"
                         />
@@ -607,7 +746,7 @@ export default function JobLineupRequest() {
               <div className="bg-gradient-to-r from-blue-400 to-indigo-400 px-6 py-4">
                 <h1 className="text-3xl font-bold text-white">Today{`'`}s Job Requests Dashboard</h1>
                 <p className="text-blue-100 mt-1">
-                  Showing requests for {getTodayDate()} (Latest first)
+                  Showing requests for {getTodayDate()} (First submitted at top)
                 </p>
               </div>
 
@@ -718,10 +857,9 @@ export default function JobLineupRequest() {
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Machine Name</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">GD Number</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Actions</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Operator Name</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Submit Time</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Add Image</th>
                         </tr>
                       </thead>
                       <tbody className="bg-white divide-y divide-gray-200">
@@ -777,25 +915,33 @@ export default function JobLineupRequest() {
                                   )}
                                 </div>
                               </td>
-
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${
-                                  request.status === 'Completed' ? 'bg-green-100 text-green-800' :
-                                  request.status === 'In Progress' ? 'bg-orange-100 text-orange-800' :
-                                  request.status === 'On Hold' ? 'bg-red-100 text-red-800' :
-                                  'bg-yellow-100 text-yellow-800'
-                                }`}>
-                                  {request.status}
-                                </span>
-                              </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                                 {request.customerName}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                                 {request.operatorName || '-'}
                               </td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                {submitTime}
+                              <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                {request.imageUrl ? (
+                                  <div className="flex items-center space-x-2">
+                                    <button
+                                      onClick={() => handleImagePreview(request.imageUrl)}
+                                      className="text-blue-600 hover:text-blue-800 font-medium px-3 py-1 rounded border border-blue-600 hover:bg-blue-50 transition-colors duration-200"
+                                    >
+                                      View Image
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    onClick={() => {
+                                      setSelectedRequestId(request.id);
+                                      setShowImageModal(true);
+                                    }}
+                                    className="text-purple-600 hover:text-purple-800 font-medium px-3 py-1 rounded border border-purple-600 hover:bg-purple-50 transition-colors duration-200"
+                                  >
+                                    Add Image
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           );
