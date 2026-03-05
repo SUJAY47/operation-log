@@ -14,6 +14,7 @@ const Numbers = () => {
   let [color,setColor] = useState()
   const [message,setMessage] = useState()
   const numbers = []
+  const router = useRouter();
 
   const generateNumbers = () => {
     for (let i = parseInt(skidnofrom, 10); i <= parseInt(skidnoto, 10); i++) {
@@ -26,10 +27,18 @@ const Numbers = () => {
 
   useEffect(() => {
     const redirectTimer = setTimeout(() => {
-      numbers != '' ? window.print() : alert("please enter the skid numbers") , console.log("2");
+      numbers != '' ? window.print() : alert("please enter the skid numbers");
     }, 10);
     return () => clearTimeout(redirectTimer);
   }, [numbers,skidnofrom]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      router.push("../loggedIn"); 
+    }, 1000); // 2000ms = 2 seconds
+
+    return () => clearTimeout(timer); // cleanup on unmount
+  }, []);
   
 
 

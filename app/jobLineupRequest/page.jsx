@@ -77,7 +77,8 @@ export default function JobLineupRequest() {
     machineName: '',
     gdNumber: '',
     customerName: '',
-    operatorName: ''
+    operatorName: '',
+    sheets:''
   });
 
   // Helper function to get today's date in YYYY-MM-DD format
@@ -152,6 +153,7 @@ export default function JobLineupRequest() {
         machineName: '',
         gdNumber: '',
         customerName: '',
+        sheets: '',
         operatorName: username
       });
 
@@ -665,6 +667,20 @@ export default function JobLineupRequest() {
                           placeholder="Enter customer name"
                         />
                       </div>
+                      <div>
+                        <label htmlFor="customerName" className="block text-sm font-medium text-gray-700 mb-1">
+                          Number of sheets
+                        </label>
+                        <input
+                          type="text"
+                          id="sheets"
+                          name="sheets"
+                          value={formData.sheets}
+                          onChange={handleInputChange}
+                          className="w-full px-4 py-2 bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 hover:border-green-300 transition-colors duration-200"
+                          placeholder="Enter number of sheets"
+                        />
+                      </div>
 
                       <div>
                         <label htmlFor="operatorName" className="block text-sm font-medium text-gray-700 mb-1">
@@ -680,6 +696,7 @@ export default function JobLineupRequest() {
                           placeholder="Operator name"
                         />
                       </div>
+
                     </div>
                   </div>
 
@@ -856,10 +873,11 @@ export default function JobLineupRequest() {
                         <tr>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Machine Name</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">GD Number</th>
-                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Actions</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">No of sheets</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Operator Name</th>
                           <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Add Image</th>
+                          <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Is work done?</th>
                         </tr>
                       </thead>
                       <tbody className="bg-white divide-y divide-gray-200">
@@ -891,32 +909,12 @@ export default function JobLineupRequest() {
                                 {request.gdNumber}
                               </td>
 
-                              <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                <div className="flex items-center space-x-2">
-                                  {request.status !== 'Completed' && (
-                                    <button
-                                      onClick={() => handleCompleteAction(request.id)}
-                                      className="text-green-600 hover:text-green-800 font-medium px-3 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
-                                    >
-                                      Complete
-                                    </button>
-                                  )}
-                                  {request.status === 'Completed' && (
-                                    <span className="text-green-600 font-medium">✓ Done</span>
-                                  )}
-                                  {/* Delete Button - only show if not completed */}
-                                  {request.status !== 'Completed' && (
-                                    <button
-                                      onClick={() => handleDeleteAction(request.id)}
-                                      className="text-red-600 hover:text-red-800 font-medium px-3 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
-                                    >
-                                      Delete
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
+                              
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                                 {request.customerName}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                                {request.sheets}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                                 {request.operatorName || '-'}
@@ -942,6 +940,30 @@ export default function JobLineupRequest() {
                                     Add Image
                                   </button>
                                 )}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                <div className="flex items-center space-x-2">
+                                  {request.status !== 'Completed' && (
+                                    <button
+                                      onClick={() => handleCompleteAction(request.id)}
+                                      className="text-green-600 hover:text-green-800 font-medium px-3 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
+                                    >
+                                      ✅
+                                    </button>
+                                  )}
+                                  {request.status === 'Completed' && (
+                                    <span className="text-green-600 font-medium">✓ Done</span>
+                                  )}
+                                  {/* Delete Button - only show if not completed */}
+                                  {request.status !== 'Completed' && (
+                                    <button
+                                      onClick={() => handleDeleteAction(request.id)}
+                                      className="text-red-600 hover:text-red-800 font-medium px-3 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
+                                    >
+                                      ❌
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
