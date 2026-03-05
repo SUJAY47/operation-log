@@ -221,10 +221,6 @@ export default function ViewAllInventory() {
                 <h3 className="text-lg font-semibold text-green-800">Available Spots</h3>
                 <p className="text-3xl font-bold text-green-600">{getTotalPossibleLocations() - inventory.length}</p>
               </div>
-              <div className="bg-red-50 p-4 rounded-lg border border-red-200">
-                <h3 className="text-lg font-semibold text-red-800">Occupied Spots</h3>
-                <p className="text-3xl font-bold text-red-600">{inventory.length}</p>
-              </div>
             </div>
 
             {/* View Mode Toggle */}
@@ -250,17 +246,6 @@ export default function ViewAllInventory() {
               >
                 <ViewGridIcon className="h-4 w-4" />
                 Grid View
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`px-4 py-2 rounded-lg transition duration-300 flex items-center gap-2 ${
-                  viewMode === 'list' 
-                    ? 'bg-indigo-600 text-white shadow-md' 
-                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                }`}
-              >
-                <ViewListIcon className="h-4 w-4" />
-                List View
               </button>
             </div>
           </div>
@@ -438,66 +423,7 @@ export default function ViewAllInventory() {
               ))}
             </div>
           ) : (
-            <div className="bg-white rounded-lg shadow-xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Die Number
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Components
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Location
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Date Added
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {inventory.map((item) => (
-                      <tr key={item.id} className="hover:bg-gray-50">
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm font-medium text-gray-900">#{item.dieNumber}</div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="flex space-x-2">
-                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                              item.hasStrippingBoard ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                            }`}>
-                              SB
-                            </span>
-                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                              item.hasCounterPlate ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                            }`}>
-                              CP
-                            </span>
-                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                              item.hasUpperStripper ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                            }`}>
-                              US
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                          <div className="space-y-1">
-                            {item.fileNumber && <div>Aisle: {item.fileNumber}</div>}
-                            {item.rackName && <div>Rack: {item.rackName}</div>}
-                            {item.location && <div>Location: {item.location}</div>}
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {item.createdAt && new Date(item.createdAt.toDate()).toLocaleDateString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <></>
           )}
         </div>
       </div>
