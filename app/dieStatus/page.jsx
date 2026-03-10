@@ -36,7 +36,7 @@ useEffect(() => {
     setName(username);
 
     // ← Hardcoded admin emails
-    const adminEmails = ["sujay@diecutting.com"]
+    const adminEmails = ["sujay@diecutting.com"];
     setIsAdmin(adminEmails.includes(currentUser.email));
   }
 }, [currentUser]);
@@ -145,8 +145,13 @@ useEffect(() => {
               type="text"
               id="name"
               value={name}
-              readOnly // Make the input field non-editable
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-gray-100 cursor-not-allowed"
+              onChange={(e) => isAdmin && setName(e.target.value)}
+              readOnly={!isAdmin}
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                isAdmin
+                  ? "border-blue-400 bg-white cursor-text"
+                  : "border-gray-300 bg-gray-100 cursor-not-allowed"
+              }`}
               placeholder="Operator Name"
               required
             />
