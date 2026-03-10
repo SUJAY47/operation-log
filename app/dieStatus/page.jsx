@@ -1,9 +1,9 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { collection, doc, setDoc, getDocs, query, orderBy, limit } from "firebase/firestore";
+import { collection, doc, setDoc, getDocs, getDoc, query, orderBy, limit } from "firebase/firestore";
 import { db } from "../../firebase";
-import { useAuth } from "../context/authContext/page"; // Import the useAuth hook
+import { useAuth } from "../context/authContext/page";
 
 const LineClearance = () => {
   const [name, setName] = useState("");
@@ -12,83 +12,69 @@ const LineClearance = () => {
   const [dieNum, setDienum] = useState("");
   const [machineNo, setMachineno] = useState("");
   const [noOfsheets, setnoOfsheets] = useState("");
-  const [isNewDie, setIsNewDie] = useState("No"); // Default value "No"
+  const [isNewDie, setIsNewDie] = useState("No");
   const [dieVer, setDiever] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [dieCompany, setDieCompany] = useState(""); // New state for die company name
-  const [manufacturingDate, setManufacturingDate] = useState(""); // New state for manufacturing date
-  const [remarks, setRemarks] = useState(""); // State for remarks (for new dies)
-  const [notes, setNotes] = useState(""); // New state for general notes
+  const [dieCompany, setDieCompany] = useState("");
+  const [manufacturingDate, setManufacturingDate] = useState("");
+  const [remarks, setRemarks] = useState("");
+  const [notes, setNotes] = useState("");
+  const [isAdmin, setIsAdmin] = useState(); // ← NEW
   const router = useRouter();
-  const { currentUser } = useAuth(); // Get the current user from the useAuth hook
+  const { currentUser } = useAuth();
   const now = new Date();
   const dateData = {
     year: now.getFullYear(),
-    month: now.getMonth() + 1, // Months are 0-indexed
+    month: now.getMonth() + 1,
     day: now.getDate(),
   };
 
-  useEffect(() => {
-    if (currentUser) {
-      // Extract the username portion of the email (remove @email.com)
-      const username = currentUser.email.split("@")[0];
-      setName(username);
-    }
-  }, [currentUser]);
+  // Replace the fetchUserRole useEffect with this:
+useEffect(() => {
+  if (currentUser) {
+    const username = currentUser.email.split("@")[0];
+    setName(username);
 
-  // Update dieVer when isNewDie or dieNum changes
+    // ← Hardcoded admin emails
+    const adminEmails = ["sujay@diecutting.com"]
+    setIsAdmin(adminEmails.includes(currentUser.email));
+  }
+}, [currentUser]);
+
   useEffect(() => {
     if (dieNum) {
       getHighestDieVersion();
     }
   }, [dieNum]);
 
-  // Function to get the highest die version from Firestore
   const getHighestDieVersion = async () => {
-    if (!dieNum) return; // Don't proceed if dieNum is empty
+    if (!dieNum) return;
     setIsLoading(true);
-    
     try {
-      // Reference the main collection
       const mainCollectionRef = doc(db, "Diestatus collection main", dieNum);
-      
-      // Reference the versions subcollection
       const versionsCollectionRef = collection(mainCollectionRef, "versions");
-      
-      // Query to get documents ordered by dieVer in descending order and limit to 1
       const q = query(versionsCollectionRef, orderBy("dieVer", "desc"), limit(1));
       const querySnapshot = await getDocs(q);
-      
+
       if (querySnapshot.empty) {
-        // No documents found, set dieVer to "1"
         setDiever("1");
-        console.log("No existing die versions found. Setting to 1.");
       } else {
-        // Get the highest dieVer
         const highestDoc = querySnapshot.docs[0];
         const currentHighest = highestDoc.data().dieVer;
-        
         if (isNewDie === "Yes") {
-          // If it's a new die, increment the version
-          const nextVersion = (parseInt(currentHighest) + 1).toString();
-          setDiever(nextVersion);
-          console.log(`Found highest die version: ${currentHighest}. Incrementing to ${nextVersion}`);
+          setDiever((parseInt(currentHighest) + 1).toString());
         } else {
-          // If not a new die, use the current version
           setDiever(currentHighest);
-          console.log(`Found highest die version: ${currentHighest}`);
         }
       }
     } catch (error) {
       console.error("Error getting die version: ", error);
-      // Default to "1" in case of errors
       setDiever("1");
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Re-fetch the highest version when isNewDie changes
   useEffect(() => {
     if (dieNum) {
       getHighestDieVersion();
@@ -98,15 +84,10 @@ const LineClearance = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
-    
     try {
-      // Reference the main collection
       const mainCollectionRef = doc(db, "Diestatus collection main", dieNum);
-
-      // Reference the versions subcollection
       const versionsCollectionRef = collection(mainCollectionRef, "versions");
 
-      // Create the data object
       const docData = {
         name,
         dieNum,
@@ -115,20 +96,18 @@ const LineClearance = () => {
         machineNo,
         dateData,
         noOfsheets,
-        dieVer, // Use the dieVer state which is already set correctly
+        dieVer,
         isNewDie,
-        notes, // Add general notes to the document data
+        notes,
         timestamp: new Date()
       };
 
-      // Add new die information if it's a new die
       if (isNewDie === "Yes") {
         docData.dieCompany = dieCompany;
         docData.manufacturingDate = manufacturingDate;
-        docData.remarks = remarks; // Add remarks only for new dies
+        docData.remarks = remarks;
       }
 
-      // Create a new document in the versions collection
       const versionDocRef = doc(versionsCollectionRef);
       await setDoc(versionDocRef, docData);
 
@@ -142,7 +121,6 @@ const LineClearance = () => {
     }
   };
 
-  // Log state changes for debugging
   useEffect(() => {
     console.log("isNewDie changed to:", isNewDie);
   }, [isNewDie]);
@@ -154,20 +132,26 @@ const LineClearance = () => {
           Add Die Status
         </h1>
         <form onSubmit={handleSubmit} className="space-y-6">
+
+          {/* ← UPDATED: Operator Name field */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="name">
-              Operator Name
+              Operator Name{" "}
+              {isAdmin && (
+                <span className="text-blue-500 text-xs font-normal">(Admin: editable)</span>
+              )}
             </label>
             <input
               type="text"
               id="name"
               value={name}
-              /* readOnly // Make the input field non-editable */
+              readOnly // Make the input field non-editable
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-gray-100 cursor-not-allowed"
               placeholder="Operator Name"
               required
             />
           </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="dienum">
               Die Number
@@ -182,7 +166,7 @@ const LineClearance = () => {
               required
             />
           </div>
-          {/* Field for "Is this new die?" */}
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="isNewDie">
               Is this new die?
@@ -190,10 +174,7 @@ const LineClearance = () => {
             <select
               id="isNewDie"
               value={isNewDie}
-              onChange={(e) => {
-                console.log("Select changed to:", e.target.value);
-                setIsNewDie(e.target.value);
-              }}
+              onChange={(e) => setIsNewDie(e.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               required
             >
@@ -201,8 +182,7 @@ const LineClearance = () => {
               <option value="Yes">Yes</option>
             </select>
           </div>
-          
-          {/* Conditional fields that appear only when isNewDie is "Yes" */}
+
           {isNewDie === "Yes" && (
             <div className="space-y-6 p-4 border border-blue-200 rounded-lg bg-blue-50">
               <div className="text-sm text-blue-700 mb-2">New Die Information</div>
@@ -251,7 +231,7 @@ const LineClearance = () => {
               </div>
             </div>
           )}
-          
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="gdnum">
               GD Number
@@ -266,6 +246,7 @@ const LineClearance = () => {
               required
             />
           </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="noOfsheets">
               No of Sheets
@@ -280,6 +261,7 @@ const LineClearance = () => {
               required
             />
           </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="machineno">
               Machine Name
@@ -291,9 +273,7 @@ const LineClearance = () => {
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               required
             >
-              <option value="" disabled>
-                Select a machine
-              </option>
+              <option value="" disabled>Select a machine</option>
               <option value="CD3">CD3</option>
               <option value="CD4">CD4</option>
               <option value="CD5">CD5</option>
@@ -303,6 +283,7 @@ const LineClearance = () => {
               <option value="SD2">SD2</option>
             </select>
           </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="diestatus">
               Is Die Good for Next Run?
@@ -314,15 +295,12 @@ const LineClearance = () => {
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               required
             >
-              <option value="" disabled>
-                Select status
-              </option>
+              <option value="" disabled>Select status</option>
               <option value="yes">Yes</option>
               <option value="No">No</option>
             </select>
           </div>
 
-          {/* Notes field that's always shown */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="notes">
               Notes
