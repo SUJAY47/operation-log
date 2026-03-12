@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { collection, doc, query, getDocs } from "firebase/firestore";
+import { collection, doc, query, getDocs, collectionGroup, orderBy, limit } from "firebase/firestore";
 import { db } from "../../firebase";
 
 const fetchDieVersions = async (dieNum) => {
@@ -31,31 +31,62 @@ const LineClearance = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [dieCompany, setDieCompany] = useState("");
   const [manufacturingDate, setManufacturingDate] = useState("");
-  const [remarks, setRemarks] = useState(""); // State for remarks (for new dies)
-  const [notes, setNotes] = useState(""); // New state for general notes
+  const [remarks, setRemarks] = useState("");
+  const [notes, setNotes] = useState("");
 
+  // ← NEW states for last 20 logs
+  const [lastLogs, setLastLogs] = useState([]);
+  const [isLoadingLogs, setIsLoadingLogs] = useState(false);
+  const [showLastLogs, setShowLastLogs] = useState(false);
+
+  // ← NEW: Fetch last 20 logs across all dies
+  const fetchLastLogs = async () => {
+    setIsLoadingLogs(true);
+    setShowLastLogs(false);
+    try {
+      // No orderBy - fetch all and sort client side to avoid index issues
+      const q = query(
+        collectionGroup(db, "versions"),
+        // limit(100) // fetch more, then we'll take latest 20 after sorting
+      );
+      const querySnapshot = await getDocs(q);
+  
+      const logs = [];
+      querySnapshot.forEach((doc) => {
+        logs.push({ id: doc.id, ...doc.data() });
+      });
+  
+      // Sort by dateData fields
+      const sorted = logs.sort((a, b) => {
+        const dateA = new Date(a.dateData.year, a.dateData.month - 1, a.dateData.day);
+        const dateB = new Date(b.dateData.year, b.dateData.month - 1, b.dateData.day);
+        return dateB - dateA; // latest first
+      }).slice(0, 30); // take only latest 20
+  
+      setLastLogs(sorted);
+      setShowLastLogs(true);
+    } catch (error) {
+      console.error("Error fetching last logs:", error);
+    } finally {
+      setIsLoadingLogs(false);
+    }
+  };
   const handleFetchVersions = async () => {
     if (!dieNum) return;
-    
     setIsLoading(true);
     setSelectedVersion("");
     setSelectedVersionData([]);
     setDieCompany("");
     setManufacturingDate("");
-    setRemarks(""); // Reset remarks
-    setNotes(""); // Reset notes
+    setRemarks("");
+    setNotes("");
     
     const versionsData = await fetchDieVersions(dieNum);
-    // Sort all data by dieVer in ascending order initially
-    const sortedData = versionsData.sort((a, b) => 
-      parseInt(a.dieVer) - parseInt(b.dieVer)
-    );
+    const sortedData = versionsData.sort((a, b) => parseInt(a.dieVer) - parseInt(b.dieVer));
     setAllData(sortedData);
     
-    // Extract unique versions
     const unique = [...new Set(sortedData.map(item => item.dieVer))];
     setUniqueVersions(unique);
-    
     setIsLoading(false);
   };
 
@@ -63,32 +94,23 @@ const LineClearance = () => {
     const version = e.target.value;
     setSelectedVersion(version);
     
-    // Filter all data for the selected version and sort by timestamp
     const filteredData = allData
       .filter(item => item.dieVer === version)
       .sort((a, b) => {
-        // Assuming timestamp is a Firestore Timestamp or Date object
         const timeA = a.timestamp instanceof Date ? a.timestamp : a.timestamp.toDate();
         const timeB = b.timestamp instanceof Date ? b.timestamp : b.timestamp.toDate();
-        return timeA - timeB; // Ascending order
+        return timeA - timeB;
       });
     setSelectedVersionData(filteredData);
     
-    // Get die company, manufacturing date, remarks, and notes from the first item in the SELECTED version
     if (filteredData.length > 0) {
-      // Get the first entry of the selected version (earliest timestamp)
       const firstEntry = filteredData[0];
-      
-      // Check if it has company, date info, remarks, and notes
       if (firstEntry.dieCompany && firstEntry.manufacturingDate) {
         setDieCompany(firstEntry.dieCompany);
         setManufacturingDate(firstEntry.manufacturingDate);
-        // Set remarks if available, otherwise "Not Available"
         setRemarks(firstEntry.remarks || "Not Available");
       } else {
-        // If first entry doesn't have info, try to find any entry that does
         const dieInfoEntry = filteredData.find(item => item.dieCompany && item.manufacturingDate);
-        
         if (dieInfoEntry) {
           setDieCompany(dieInfoEntry.dieCompany);
           setManufacturingDate(dieInfoEntry.manufacturingDate);
@@ -99,8 +121,6 @@ const LineClearance = () => {
           setRemarks("Not Available");
         }
       }
-      
-      // Set the latest notes (from the most recent entry)
       const latestEntry = filteredData[filteredData.length - 1];
       setNotes(latestEntry.notes || "No notes available");
     } else {
@@ -111,16 +131,16 @@ const LineClearance = () => {
     }
   };
 
-  const formatDate = (dateData) => {
-    if (!dateData) return "N/A";
-    const { day, month, year } = dateData;
-    return `${day}/${month}/${year}`;
-  };
-
   const calculateTotalSheets = () => {
     return selectedVersionData.reduce((total, detail) => {
       return total + (Number(detail.noOfsheets) || 0);
     }, 0);
+  };
+
+  const formatTimestamp = (timestamp) => {
+    if (!timestamp) return "N/A";
+    const date = timestamp instanceof Date ? timestamp : timestamp.toDate();
+    return date.toLocaleString();
   };
 
   return (
@@ -151,9 +171,20 @@ const LineClearance = () => {
                 disabled={isLoading}
                 className={`px-6 py-2 ${
                   isLoading ? "bg-gray-400" : "bg-blue-600 hover:bg-blue-700"
-                } text-white font-semibold rounded-lg`}
+                } text-white font-semibold rounded-lg whitespace-nowrap`}
               >
                 {isLoading ? "Fetching..." : "Fetch Versions"}
+              </button>
+
+              {/* ← NEW: View Last 20 Logs button */}
+              <button
+                onClick={fetchLastLogs}
+                disabled={isLoadingLogs}
+                className={`px-6 py-2 ${
+                  isLoadingLogs ? "bg-gray-400" : "bg-green-600 hover:bg-green-700"
+                } text-white font-semibold rounded-lg whitespace-nowrap`}
+              >
+                {isLoadingLogs ? "Loading..." : "View Last Logs"}
               </button>
             </div>
           </div>
@@ -170,9 +201,7 @@ const LineClearance = () => {
                 onChange={handleVersionChange}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
-                <option value="" disabled>
-                  Select a version
-                </option>
+                <option value="" disabled>Select a version</option>
                 {uniqueVersions.map((version) => (
                   <option key={version} value={version}>
                     Version {version}
@@ -183,12 +212,61 @@ const LineClearance = () => {
           )}
         </div>
 
-        {/* Display Selected Version Data in Table */}
+        {/* ← NEW: Last 20 Logs Table */}
+        {showLastLogs && (
+          <div className="mt-6 mb-10">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-2xl font-bold text-gray-800">View lastLogs</h2>
+              <button
+                onClick={() => setShowLastLogs(false)}
+                className="text-sm text-gray-500 hover:text-red-500 underline"
+              >
+                Hide
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full bg-white border border-gray-200 rounded-lg overflow-hidden">
+                <thead className="bg-green-50">
+                  <tr>
+                    {["Die No", "Version", "Operator", "Machine", "Die Status", "No of Sheets", "Notes", "Date & Time"].map((h) => (
+                      <th key={h} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                  {lastLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-gray-50 transition-colors">
+                      <td className="px-6 py-4 text-sm text-gray-700">{log.dieNum}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{log.dieVer}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{log.name}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{log.machineNo}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">
+                        <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                          log.dieStatus?.toLowerCase() === "yes"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-red-100 text-red-700"
+                        }`}>
+                          {log.dieStatus}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{log.noOfsheets}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700 max-w-xs truncate">{log.notes || "—"}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700 whitespace-nowrap">{formatTimestamp(log.timestamp)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Existing: Display Selected Version Data in Table */}
         {selectedVersionData.length > 0 && (
           <div className="mt-8">
             <h2 className="text-2xl font-bold text-gray-800 mb-4">Die Details</h2>
             
-            {/* Die Company, Manufacturing Date, and Remarks Information */}
             <div className="bg-blue-50 p-4 mb-4 rounded-lg border border-blue-200">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div>
@@ -210,33 +288,11 @@ const LineClearance = () => {
               <table className="min-w-full bg-white border border-gray-200 rounded-lg overflow-hidden">
                 <thead className="bg-gray-50">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Die Number
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Die Version
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Is the die good<br/> for next run
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      GD Number
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Machine Number
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Operator Name
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      No of Sheets
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Date and time
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Notes
-                    </th>
+                    {["Die Number", "Die Version", "Is the die good for next run", "GD Number", "Machine Number", "Operator Name", "No of Sheets", "Date and time", "Notes"].map((h) => (
+                      <th key={h} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        {h}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
@@ -249,20 +305,13 @@ const LineClearance = () => {
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.machineNo}</td>
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.name}</td>
                       <td className="px-6 py-4 text-sm text-gray-700">{detail.noOfsheets}</td>
-                      <td className="px-6 py-4 text-sm text-gray-700">
-                        {detail.timestamp instanceof Date 
-                          ? detail.timestamp.toLocaleString() 
-                          : detail.timestamp.toDate().toLocaleString()}
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-700 max-w-xs truncate">
-                        {detail.notes || "No notes"}
-                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{formatTimestamp(detail.timestamp)}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700 max-w-xs truncate">{detail.notes || "No notes"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               
-              {/* Total Sheets at bottom left with enhanced styling */}
               <div className="mt-4 mb-2 inline-block bg-yellow-100 border-l-4 border-yellow-500 rounded-md px-4 py-2 shadow-sm">
                 <div className="flex items-center">
                   <span className="text-base font-semibold text-gray-800">Total Sheets:</span>
