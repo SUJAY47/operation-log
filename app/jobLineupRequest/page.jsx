@@ -31,41 +31,62 @@ export default function JobLineupRequest() {
 
   // Handle image upload to Firebase Storage
   const handleImageUpload = async () => {
-    if (!selectedImage || !selectedRequestId) return;
+  if (!selectedImage || !selectedRequestId) return;
 
-    setUploading(true);
-    setError('');
-    setSuccess('');
+  setUploading(true);
+  setError('');
+  setSuccess('');
 
-    try {
-      // Create a unique filename with timestamp
-      const timestamp = Date.now();
-      const fileName = `${timestamp}_${selectedImage.name}`;
-      const imageRef = ref(storage, `jobImages/${selectedRequestId}/${fileName}`);
-      
-      // Upload the image
-      await uploadBytes(imageRef, selectedImage);
-      const downloadURL = await getDownloadURL(imageRef);
+  try {
+    // Step 1: Get auth params from your API route
+    const authRes = await fetch('/api/imagekit-auth');
+    const authData = await authRes.json();
+    
+    console.log('Auth data:', authData); // check this in browser console
 
-      // Update the Firestore document with the image URL
-      const requestRef = doc(db, 'jobLineupRequests', selectedRequestId);
-      await updateDoc(requestRef, {
-        imageUrl: downloadURL,
-        imageName: fileName,
-        imageUploadedAt: new Date()
-      });
-
-      setSuccess('Image uploaded successfully!');
-      setShowImageModal(false);
-      setSelectedImage(null);
-      setSelectedRequestId(null);
-      fetchRequests(); // Refresh the list
-    } catch (err) {
-      setError('Error uploading image: ' + err.message);
-    } finally {
-      setUploading(false);
+    if (!authData.token || !authData.expire || !authData.signature) {
+      throw new Error('Invalid auth response from server');
     }
-  };
+
+    // Step 2: Upload to ImageKit
+    const data = new FormData();
+    data.append('file', selectedImage);
+    data.append('fileName', `${Date.now()}_${selectedImage.name}`);
+    data.append('folder', `/jobImages/${selectedRequestId}`);
+    data.append('token', authData.token);
+    data.append('expire', String(authData.expire));
+    data.append('signature', authData.signature);
+    data.append('publicKey', authData.publicKey); // ← comes from server now
+
+    const uploadRes = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
+      method: 'POST',
+      body: data,
+    });
+
+    const uploadData = await uploadRes.json();
+    console.log('Upload response:', uploadData); // check this too
+
+    if (!uploadRes.ok) throw new Error(uploadData.message || 'Upload failed');
+
+    // Step 3: Save URL to Firestore
+    const requestRef = doc(db, 'jobLineupRequests', selectedRequestId);
+    await updateDoc(requestRef, {
+      imageUrl: uploadData.url,
+      imageName: selectedImage.name,
+      imageUploadedAt: new Date()
+    });
+
+    setSuccess('Image uploaded successfully!');
+    setShowImageModal(false);
+    setSelectedImage(null);
+    setSelectedRequestId(null);
+    fetchRequests();
+  } catch (err) {
+    setError('Error uploading image: ' + err.message);
+  } finally {
+    setUploading(false);
+  }
+};
 
   // Handle image preview
   const handleImagePreview = (imageUrl) => {
@@ -253,14 +274,12 @@ export default function JobLineupRequest() {
       const userEmail = currentUser.email.toLowerCase();
       
       if (userEmail.endsWith('diecutting.com')) {
-        return ['CD3', 'CD4', 'CD5', 'CD6'];
-      } else if (userEmail.endsWith('printing.com')) {
-        return ['CP1', 'CP2'];
-      }
+        return ['CD3', 'CD4', 'CD5', 'CD6','CD7','CD8','FS'];
+      } 
     }
     
     // Default: return all options
-    return ['CD3', 'CD4', 'CD5', 'CD6', 'CP1', 'CP2'];
+    return ['CD3', 'CD4', 'CD5', 'CD6', 'CD7', 'CD8',FS];
   };
 
   const handleCompleteAction = (requestId) => {
