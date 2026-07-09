@@ -274,12 +274,12 @@ export default function JobLineupRequest() {
       const userEmail = currentUser.email.toLowerCase();
       
       if (userEmail.endsWith('diecutting.com')) {
-        return ['CD3', 'CD4', 'CD5', 'CD6','CD7','CD8','FS'];
+        return ['CD3', 'CD4', 'CD5', 'CD6','CD7','CD8','CF1'];
       } 
     }
     
     // Default: return all options
-    return ['CD3', 'CD4', 'CD5', 'CD6', 'CD7', 'CD8',FS];
+    return ['CD3', 'CD4', 'CD5', 'CD6', 'CD7', 'CD8',CF1];
   };
 
   const handleCompleteAction = (requestId) => {
