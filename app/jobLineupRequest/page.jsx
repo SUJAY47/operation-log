@@ -279,7 +279,7 @@ export default function JobLineupRequest() {
     }
     
     // Default: return all options
-    return ['CD3', 'CD4', 'CD5', 'CD6', 'CD7', 'CD8',CF1];
+    return ['CD3', 'CD4', 'CD5', 'CD6', 'CD7', 'CD8','CF1'];
   };
 
   const handleCompleteAction = (requestId) => {
