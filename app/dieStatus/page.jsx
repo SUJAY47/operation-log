@@ -19,9 +19,8 @@ const LineClearance = () => {
   const [manufacturingDate, setManufacturingDate] = useState("");
   const [remarks, setRemarks] = useState("");
   const [notes, setNotes] = useState("");
-  const [isAdmin, setIsAdmin] = useState(); // ← NEW
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin } = useAuth();
   const now = new Date();
   const dateData = {
     year: now.getFullYear(),
@@ -34,10 +33,6 @@ useEffect(() => {
   if (currentUser) {
     const username = currentUser.email.split("@")[0];
     setName(username);
-
-    // ← Hardcoded admin emails
-    const adminEmails = ["sujay@diecutting.com"];
-    setIsAdmin(adminEmails.includes(currentUser.email));
   }
 }, [currentUser]);
 

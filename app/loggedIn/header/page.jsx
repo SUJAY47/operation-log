@@ -4,15 +4,15 @@ import { useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "../../../firebase";
 import { useAuth } from "../../context/authContext/page";
+import { getDepartment } from "../../config/departments";
 import { useRouter } from "next/navigation";
 
 const Header = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, department, isAdmin } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const router = useRouter();
 
-  // Check if current user is the admin
-  const isAdmin = currentUser?.email === "sujay@diecutting.com";
+  const dept = getDepartment(department);
 
   const handleLogout = async () => {
     try {
@@ -32,10 +32,10 @@ const Header = () => {
               <div className="relative h-10 w-10 mr-3">
                 {/* Replace with your actual logo */}
                 <div className="bg-blue-500 rounded-full h-10 w-10 flex items-center justify-center text-xl font-bold">
-                  DC
+                  {dept ? dept.logoInitials : "OP"}
                 </div>
               </div>
-              <span className="text-xl font-semibold">Die Cutting Log</span>
+              <span className="text-xl font-semibold">{dept ? dept.tagline : "Operation Portal"}</span>
             </Link>
           </div>
 
@@ -113,7 +113,7 @@ const Header = () => {
             {/* Protected Dashboard Link for Mobile - Only visible to admin */}
             {isAdmin && (
               <Link
-                href="/dashboard"
+                href="/dashBoard"
                 className="block px-3 py-2 rounded-md bg-blue-600 hover:bg-blue-700 transition-colors font-medium"
                 onClick={() => setIsMenuOpen(false)}
               >
