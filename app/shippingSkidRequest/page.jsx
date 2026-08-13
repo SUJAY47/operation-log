@@ -249,6 +249,35 @@ export default function ShippingSkidRequest() {
     request.poNumber?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const renderActionButtons = (request) => (
+    <div className="flex flex-wrap gap-1">
+      {request.status !== 'Completed' && (
+        <button
+          onClick={() => openCompleteModal(request.id)}
+          className="text-green-600 hover:text-green-800 font-medium px-2 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
+        >
+          Complete
+        </button>
+      )}
+      {canManage && (
+        <>
+          <button
+            onClick={() => openEditModal(request)}
+            className="text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded border border-blue-600 hover:bg-blue-50 transition-colors duration-200"
+          >
+            Edit
+          </button>
+          <button
+            onClick={() => openDeleteModal(request.id)}
+            className="text-red-600 hover:text-red-800 font-medium px-2 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
+          >
+            Delete
+          </button>
+        </>
+      )}
+    </div>
+  );
+
   if (!hasAccess) {
     return (
       <div className="flex flex-col min-h-screen">
@@ -343,69 +372,84 @@ export default function ShippingSkidRequest() {
                   </p>
                 </div>
               ) : (
-                <div className="w-full">
-                  <table className="w-full table-fixed bg-white border border-gray-200 rounded-lg">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">PO Number</th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Skids</th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Driver</th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Delivery</th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Remark</th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredRequests.map((request) => (
-                        <tr key={request.id} className={`${getRowColor(request)} transition-colors duration-150`}>
-                          <td className="px-3 py-3 text-sm font-medium text-gray-900 break-words">{request.poNumber}</td>
-                          <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.customerName}</td>
-                          <td className="px-3 py-3 text-sm text-gray-600">{request.noOfSkids}</td>
-                          <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.driverName || '-'}</td>
-                          <td className="px-3 py-3 text-sm text-gray-600">{request.deliveryDate || '-'}</td>
-                          <td className="px-3 py-3 text-sm">
-                            {request.status === 'Completed' ? (
-                              <span className="text-green-600 font-medium">✓ Completed</span>
-                            ) : (
-                              <span className="text-yellow-600 font-medium">Pending</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.remark || '-'}</td>
-                          <td className="px-3 py-3 text-sm">
-                            <div className="flex flex-wrap gap-1">
-                              {request.status !== 'Completed' && (
-                                <button
-                                  onClick={() => openCompleteModal(request.id)}
-                                  className="text-green-600 hover:text-green-800 font-medium px-2 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
-                                >
-                                  Complete
-                                </button>
-                              )}
-                              {canManage && (
-                                <>
-                                  <button
-                                    onClick={() => openEditModal(request)}
-                                    className="text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded border border-blue-600 hover:bg-blue-50 transition-colors duration-200"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    onClick={() => openDeleteModal(request.id)}
-                                    className="text-red-600 hover:text-red-800 font-medium px-2 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
-                                  >
-                                    Delete
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
+                <>
+                  {/* Card list - phones and small tablets */}
+                  <div className="md:hidden space-y-4">
+                    {filteredRequests.map((request) => (
+                      <div key={request.id} className={`rounded-lg border border-gray-200 p-4 ${getRowColor(request)}`}>
+                        <div className="flex justify-between items-start gap-2 mb-3">
+                          <span className="font-bold text-gray-900 break-words">PO: {request.poNumber}</span>
+                          {request.status === 'Completed' ? (
+                            <span className="text-green-600 font-medium text-sm whitespace-nowrap">✓ Completed</span>
+                          ) : (
+                            <span className="text-yellow-700 font-medium text-sm whitespace-nowrap">Pending</span>
+                          )}
+                        </div>
+                        <dl className="text-sm text-gray-700 space-y-1 mb-3">
+                          <div className="flex gap-1">
+                            <dt className="font-medium">Customer:</dt>
+                            <dd className="break-words">{request.customerName}</dd>
+                          </div>
+                          <div className="flex gap-1">
+                            <dt className="font-medium">Skids:</dt>
+                            <dd>{request.noOfSkids}</dd>
+                          </div>
+                          <div className="flex gap-1">
+                            <dt className="font-medium">Driver:</dt>
+                            <dd className="break-words">{request.driverName || '-'}</dd>
+                          </div>
+                          <div className="flex gap-1">
+                            <dt className="font-medium">Delivery:</dt>
+                            <dd>{request.deliveryDate || '-'}</dd>
+                          </div>
+                          <div className="flex gap-1">
+                            <dt className="font-medium">Remark:</dt>
+                            <dd className="break-words">{request.remark || '-'}</dd>
+                          </div>
+                        </dl>
+                        {renderActionButtons(request)}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Table - tablets and up */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full table-fixed bg-white border border-gray-200 rounded-lg">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">PO Number</th>
+                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
+                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Skids</th>
+                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Driver</th>
+                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Delivery</th>
+                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
+                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Remark</th>
+                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Action</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {filteredRequests.map((request) => (
+                          <tr key={request.id} className={`${getRowColor(request)} transition-colors duration-150`}>
+                            <td className="px-3 py-3 text-sm font-medium text-gray-900 break-words">{request.poNumber}</td>
+                            <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.customerName}</td>
+                            <td className="px-3 py-3 text-sm text-gray-600">{request.noOfSkids}</td>
+                            <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.driverName || '-'}</td>
+                            <td className="px-3 py-3 text-sm text-gray-600">{request.deliveryDate || '-'}</td>
+                            <td className="px-3 py-3 text-sm">
+                              {request.status === 'Completed' ? (
+                                <span className="text-green-600 font-medium">✓ Completed</span>
+                              ) : (
+                                <span className="text-yellow-600 font-medium">Pending</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.remark || '-'}</td>
+                            <td className="px-3 py-3 text-sm">{renderActionButtons(request)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
