@@ -42,6 +42,9 @@ const Home = () => {
               </svg>
               <h2 className="text-2xl font-bold text-gray-800 mb-2">Access Restricted</h2>
               <p className="text-gray-600">Please contact your administrator for access to this portal.</p>
+              <p className="mt-4 text-xs text-gray-400">
+                Detected department value: <code>{JSON.stringify(department)}</code>
+              </p>
             </div>
           </main>
 
