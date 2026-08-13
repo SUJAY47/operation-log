@@ -32,6 +32,7 @@ export default function ShippingSkidRequest() {
     poNumber: '',
     noOfSkids: '',
     driverName: '',
+    deliveryDate: '',
   });
 
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
@@ -42,7 +43,21 @@ export default function ShippingSkidRequest() {
     poNumber: '',
     noOfSkids: '',
     driverName: '',
+    deliveryDate: '',
   });
+
+  // Today's date as YYYY-MM-DD, matching how deliveryDate is stored, so string comparison works.
+  const getTodayDate = () => new Date().toISOString().split('T')[0];
+
+  const getRowColor = (request) => {
+    if (request.status === 'Completed') {
+      return 'bg-green-50 hover:bg-green-100';
+    }
+    if (request.deliveryDate && request.deliveryDate < getTodayDate()) {
+      return 'bg-red-50 hover:bg-red-100';
+    }
+    return 'bg-yellow-50 hover:bg-yellow-100';
+  };
 
   const fetchRequests = async () => {
     setIsLoading(true);
@@ -95,6 +110,7 @@ export default function ShippingSkidRequest() {
         poNumber: formData.poNumber,
         noOfSkids: formData.noOfSkids,
         driverName: formData.driverName,
+        deliveryDate: formData.deliveryDate,
         status: 'Pending',
         remark: '',
         createdBy: currentUser.email,
@@ -103,7 +119,7 @@ export default function ShippingSkidRequest() {
       });
 
       setSuccess('Skid request added successfully!');
-      setFormData({ customerName: '', poNumber: '', noOfSkids: '', driverName: '' });
+      setFormData({ customerName: '', poNumber: '', noOfSkids: '', driverName: '', deliveryDate: '' });
       setShowAddForm(false);
       fetchRequests();
       setTimeout(() => setSuccess(''), 3000);
@@ -155,6 +171,7 @@ export default function ShippingSkidRequest() {
       poNumber: request.poNumber || '',
       noOfSkids: request.noOfSkids || '',
       driverName: request.driverName || '',
+      deliveryDate: request.deliveryDate || '',
     });
     setShowEditModal(true);
   };
@@ -181,6 +198,7 @@ export default function ShippingSkidRequest() {
         poNumber: editFormData.poNumber,
         noOfSkids: editFormData.noOfSkids,
         driverName: editFormData.driverName,
+        deliveryDate: editFormData.deliveryDate,
       });
 
       setSuccess('Request updated successfully');
@@ -325,18 +343,20 @@ export default function ShippingSkidRequest() {
                         <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
                         <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">No of Skids</th>
                         <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Driver</th>
+                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Delivery Date</th>
                         <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
                         <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Remark</th>
                         <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Action</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredRequests.map((request, index) => (
-                        <tr key={request.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                      {filteredRequests.map((request) => (
+                        <tr key={request.id} className={`${getRowColor(request)} transition-colors duration-150`}>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{request.poNumber}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.customerName}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.noOfSkids}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.driverName || '-'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.deliveryDate || '-'}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm">
                             {request.status === 'Completed' ? (
                               <span className="text-green-600 font-medium">✓ Completed</span>
@@ -432,6 +452,16 @@ export default function ShippingSkidRequest() {
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   placeholder="Optional - can be assigned later"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Delivery Date</label>
+                <input
+                  type="date"
+                  name="deliveryDate"
+                  value={formData.deliveryDate}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -544,6 +574,16 @@ export default function ShippingSkidRequest() {
                   type="text"
                   name="driverName"
                   value={editFormData.driverName}
+                  onChange={handleEditInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Delivery Date</label>
+                <input
+                  type="date"
+                  name="deliveryDate"
+                  value={editFormData.deliveryDate}
                   onChange={handleEditInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
