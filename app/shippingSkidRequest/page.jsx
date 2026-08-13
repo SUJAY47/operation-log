@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { collection, addDoc, getDocs, query, orderBy, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../context/authContext/page';
 import Header from '../loggedIn/header/page';
@@ -59,20 +59,28 @@ export default function ShippingSkidRequest() {
     return 'bg-yellow-50 hover:bg-yellow-100';
   };
 
+  // Earliest delivery date first; requests with no delivery date go last.
+  const sortByDeliveryDate = (list) =>
+    [...list].sort((a, b) => {
+      if (!a.deliveryDate && !b.deliveryDate) return 0;
+      if (!a.deliveryDate) return 1;
+      if (!b.deliveryDate) return -1;
+      return a.deliveryDate.localeCompare(b.deliveryDate);
+    });
+
   const fetchRequests = async () => {
     setIsLoading(true);
     setError('');
     try {
       const requestsRef = collection(db, 'shippingSkidRequests');
-      const q = query(requestsRef, orderBy('timestamp', 'desc'));
-      const querySnapshot = await getDocs(q);
+      const querySnapshot = await getDocs(requestsRef);
 
       const data = [];
       querySnapshot.forEach((docSnap) => {
         data.push({ id: docSnap.id, ...docSnap.data() });
       });
 
-      setRequests(data);
+      setRequests(sortByDeliveryDate(data));
     } catch (err) {
       setError('Error fetching requests: ' + err.message);
     } finally {
@@ -261,7 +269,7 @@ export default function ShippingSkidRequest() {
       <Header />
 
       <main className="flex-grow bg-gradient-to-r from-blue-50 to-indigo-100 py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mb-8">
             <button
               onClick={() => router.push('../loggedIn')}
@@ -335,61 +343,63 @@ export default function ShippingSkidRequest() {
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full bg-white border border-gray-200 rounded-lg">
+                <div className="w-full">
+                  <table className="w-full table-fixed bg-white border border-gray-200 rounded-lg">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">PO Number</th>
-                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
-                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">No of Skids</th>
-                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Driver</th>
-                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Delivery Date</th>
-                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
-                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Remark</th>
-                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Action</th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">PO Number</th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Skids</th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Driver</th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Delivery</th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Remark</th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Action</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
                       {filteredRequests.map((request) => (
                         <tr key={request.id} className={`${getRowColor(request)} transition-colors duration-150`}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{request.poNumber}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.customerName}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.noOfSkids}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.driverName || '-'}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.deliveryDate || '-'}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm">
+                          <td className="px-3 py-3 text-sm font-medium text-gray-900 break-words">{request.poNumber}</td>
+                          <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.customerName}</td>
+                          <td className="px-3 py-3 text-sm text-gray-600">{request.noOfSkids}</td>
+                          <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.driverName || '-'}</td>
+                          <td className="px-3 py-3 text-sm text-gray-600">{request.deliveryDate || '-'}</td>
+                          <td className="px-3 py-3 text-sm">
                             {request.status === 'Completed' ? (
                               <span className="text-green-600 font-medium">✓ Completed</span>
                             ) : (
                               <span className="text-yellow-600 font-medium">Pending</span>
                             )}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.remark || '-'}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm space-x-2">
-                            {request.status !== 'Completed' && (
-                              <button
-                                onClick={() => openCompleteModal(request.id)}
-                                className="text-green-600 hover:text-green-800 font-medium px-3 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
-                              >
-                                Complete
-                              </button>
-                            )}
-                            {canManage && (
-                              <>
+                          <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.remark || '-'}</td>
+                          <td className="px-3 py-3 text-sm">
+                            <div className="flex flex-wrap gap-1">
+                              {request.status !== 'Completed' && (
                                 <button
-                                  onClick={() => openEditModal(request)}
-                                  className="text-blue-600 hover:text-blue-800 font-medium px-3 py-1 rounded border border-blue-600 hover:bg-blue-50 transition-colors duration-200"
+                                  onClick={() => openCompleteModal(request.id)}
+                                  className="text-green-600 hover:text-green-800 font-medium px-2 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
                                 >
-                                  Edit
+                                  Complete
                                 </button>
-                                <button
-                                  onClick={() => openDeleteModal(request.id)}
-                                  className="text-red-600 hover:text-red-800 font-medium px-3 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
-                                >
-                                  Delete
-                                </button>
-                              </>
-                            )}
+                              )}
+                              {canManage && (
+                                <>
+                                  <button
+                                    onClick={() => openEditModal(request)}
+                                    className="text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded border border-blue-600 hover:bg-blue-50 transition-colors duration-200"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    onClick={() => openDeleteModal(request.id)}
+                                    className="text-red-600 hover:text-red-800 font-medium px-2 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
