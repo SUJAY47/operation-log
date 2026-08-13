@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, orderBy, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../context/authContext/page';
 import Header from '../loggedIn/header/page';
@@ -24,6 +24,18 @@ export default function ShippingSkidRequest() {
   const [selectedRequestId, setSelectedRequestId] = useState(null);
   const [remarkInput, setRemarkInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editRequestId, setEditRequestId] = useState(null);
+  const [editFormData, setEditFormData] = useState({
+    customerName: '',
+    poNumber: '',
+    noOfSkids: '',
+    driverName: '',
+  });
+
+  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
+  const [deleteRequestId, setDeleteRequestId] = useState(null);
 
   const [formData, setFormData] = useState({
     customerName: '',
@@ -131,6 +143,77 @@ export default function ShippingSkidRequest() {
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError('Error completing request: ' + err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEditModal = (request) => {
+    setEditRequestId(request.id);
+    setEditFormData({
+      customerName: request.customerName || '',
+      poNumber: request.poNumber || '',
+      noOfSkids: request.noOfSkids || '',
+      driverName: request.driverName || '',
+    });
+    setShowEditModal(true);
+  };
+
+  const handleEditInputChange = (e) => {
+    const { name, value } = e.target;
+    setEditFormData({ ...editFormData, [name]: value });
+  };
+
+  const handleEditRequest = async (e) => {
+    e.preventDefault();
+    if (!editRequestId) return;
+    setSubmitting(true);
+    setError('');
+
+    try {
+      if (!editFormData.customerName || !editFormData.poNumber || !editFormData.noOfSkids) {
+        throw new Error('Please fill in Customer Name, PO Number and No of Skids');
+      }
+
+      const requestRef = doc(db, 'shippingSkidRequests', editRequestId);
+      await updateDoc(requestRef, {
+        customerName: editFormData.customerName,
+        poNumber: editFormData.poNumber,
+        noOfSkids: editFormData.noOfSkids,
+        driverName: editFormData.driverName,
+      });
+
+      setSuccess('Request updated successfully');
+      setShowEditModal(false);
+      setEditRequestId(null);
+      fetchRequests();
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openDeleteModal = (requestId) => {
+    setDeleteRequestId(requestId);
+    setShowDeleteConfirmModal(true);
+  };
+
+  const handleDeleteRequest = async () => {
+    if (!deleteRequestId) return;
+    setSubmitting(true);
+    setError('');
+
+    try {
+      await deleteDoc(doc(db, 'shippingSkidRequests', deleteRequestId));
+      setSuccess('Request deleted successfully');
+      setShowDeleteConfirmModal(false);
+      setDeleteRequestId(null);
+      fetchRequests();
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      setError('Error deleting request: ' + err.message);
     } finally {
       setSubmitting(false);
     }
@@ -262,7 +345,7 @@ export default function ShippingSkidRequest() {
                             )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.remark || '-'}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm">
+                          <td className="px-6 py-4 whitespace-nowrap text-sm space-x-2">
                             {request.status !== 'Completed' && (
                               <button
                                 onClick={() => openCompleteModal(request.id)}
@@ -270,6 +353,22 @@ export default function ShippingSkidRequest() {
                               >
                                 Complete
                               </button>
+                            )}
+                            {canManage && (
+                              <>
+                                <button
+                                  onClick={() => openEditModal(request)}
+                                  className="text-blue-600 hover:text-blue-800 font-medium px-3 py-1 rounded border border-blue-600 hover:bg-blue-50 transition-colors duration-200"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  onClick={() => openDeleteModal(request.id)}
+                                  className="text-red-600 hover:text-red-800 font-medium px-3 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
+                                >
+                                  Delete
+                                </button>
+                              </>
                             )}
                           </td>
                         </tr>
@@ -394,6 +493,115 @@ export default function ShippingSkidRequest() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showEditModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div className="bg-gradient-to-r from-blue-400 to-indigo-400 px-6 py-4 rounded-t-lg">
+              <h2 className="text-xl font-bold text-white">Edit Skid Request</h2>
+            </div>
+            <form onSubmit={handleEditRequest} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Customer Name</label>
+                <input
+                  type="text"
+                  name="customerName"
+                  value={editFormData.customerName}
+                  onChange={handleEditInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">PO Number</label>
+                <input
+                  type="text"
+                  name="poNumber"
+                  value={editFormData.poNumber}
+                  onChange={handleEditInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">No of Skids</label>
+                <input
+                  type="number"
+                  name="noOfSkids"
+                  min="1"
+                  value={editFormData.noOfSkids}
+                  onChange={handleEditInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Driver Name</label>
+                <input
+                  type="text"
+                  name="driverName"
+                  value={editFormData.driverName}
+                  onChange={handleEditInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEditModal(false);
+                    setEditRequestId(null);
+                  }}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md disabled:opacity-50"
+                >
+                  {submitting ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showDeleteConfirmModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div className="bg-gradient-to-r from-red-500 to-orange-500 px-6 py-4 rounded-t-lg">
+              <h2 className="text-xl font-bold text-white">Confirm Deletion</h2>
+            </div>
+            <div className="p-6">
+              <p className="text-gray-700 mb-6">
+                Are you sure you want to permanently delete this skid request? This action cannot be undone.
+              </p>
+              <div className="flex space-x-4">
+                <button
+                  onClick={() => {
+                    setShowDeleteConfirmModal(false);
+                    setDeleteRequestId(null);
+                  }}
+                  className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors duration-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDeleteRequest}
+                  disabled={submitting}
+                  className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors duration-200 disabled:opacity-50"
+                >
+                  {submitting ? 'Deleting...' : 'Delete'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
