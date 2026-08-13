@@ -17,6 +17,7 @@ export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [department, setDepartment] = useState(null);
   const [role, setRole] = useState(null);
+  const [shippingRole, setShippingRole] = useState(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
@@ -37,14 +38,17 @@ export const AuthProvider = ({ children }) => {
           const profile = profileSnap.exists() ? profileSnap.data() : {};
           setDepartment(profile.department || null);
           setRole(profile.role || "user");
+          setShippingRole(profile.shippingRole || null);
         } catch (err) {
           console.error("Error loading user profile:", err);
           setDepartment(null);
           setRole("user");
+          setShippingRole(null);
         }
       } else {
         setDepartment(null);
         setRole(null);
+        setShippingRole(null);
       }
 
       setLoading(false);
@@ -68,6 +72,7 @@ export const AuthProvider = ({ children }) => {
     currentUser,
     department,
     role,
+    shippingRole,
     isAdmin: role === "admin",
     loading
   };

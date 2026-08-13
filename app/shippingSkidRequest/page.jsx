@@ -1,0 +1,404 @@
+"use client";
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { useAuth } from '../context/authContext/page';
+import Header from '../loggedIn/header/page';
+import Footer from '../loggedIn/footer/page';
+
+export default function ShippingSkidRequest() {
+  const router = useRouter();
+  const { currentUser, department, shippingRole, isAdmin } = useAuth();
+
+  const canManage = shippingRole === 'manager' || isAdmin;
+  const hasAccess = department === 'shipping' || isAdmin;
+
+  const [requests, setRequests] = useState([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [selectedRequestId, setSelectedRequestId] = useState(null);
+  const [remarkInput, setRemarkInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const [formData, setFormData] = useState({
+    customerName: '',
+    poNumber: '',
+    noOfSkids: '',
+    driverName: '',
+  });
+
+  const fetchRequests = async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const requestsRef = collection(db, 'shippingSkidRequests');
+      const q = query(requestsRef, orderBy('timestamp', 'desc'));
+      const querySnapshot = await getDocs(q);
+
+      const data = [];
+      querySnapshot.forEach((docSnap) => {
+        data.push({ id: docSnap.id, ...docSnap.data() });
+      });
+
+      setRequests(data);
+    } catch (err) {
+      setError('Error fetching requests: ' + err.message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (hasAccess) {
+      fetchRequests();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasAccess]);
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData({ ...formData, [name]: value });
+  };
+
+  const handleAddRequest = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      if (!formData.customerName || !formData.poNumber || !formData.noOfSkids) {
+        throw new Error('Please fill in Customer Name, PO Number and No of Skids');
+      }
+
+      const currentTime = new Date();
+
+      await addDoc(collection(db, 'shippingSkidRequests'), {
+        customerName: formData.customerName,
+        poNumber: formData.poNumber,
+        noOfSkids: formData.noOfSkids,
+        driverName: formData.driverName,
+        status: 'Pending',
+        remark: '',
+        createdBy: currentUser.email,
+        createdAt: currentTime,
+        timestamp: currentTime.getTime(),
+      });
+
+      setSuccess('Skid request added successfully!');
+      setFormData({ customerName: '', poNumber: '', noOfSkids: '', driverName: '' });
+      setShowAddForm(false);
+      fetchRequests();
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openCompleteModal = (requestId) => {
+    setSelectedRequestId(requestId);
+    setRemarkInput('');
+    setShowCompleteModal(true);
+  };
+
+  const handleCompleteRequest = async (e) => {
+    e.preventDefault();
+    if (!selectedRequestId) return;
+    setSubmitting(true);
+    setError('');
+
+    try {
+      const requestRef = doc(db, 'shippingSkidRequests', selectedRequestId);
+      await updateDoc(requestRef, {
+        status: 'Completed',
+        remark: remarkInput,
+        completedBy: currentUser.email,
+        completedAt: new Date(),
+      });
+
+      setSuccess('Request marked as completed');
+      setShowCompleteModal(false);
+      setSelectedRequestId(null);
+      setRemarkInput('');
+      fetchRequests();
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      setError('Error completing request: ' + err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const filteredRequests = requests.filter((request) =>
+    request.poNumber?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  if (!hasAccess) {
+    return (
+      <div className="flex flex-col min-h-screen">
+        <Header />
+        <main className="flex-grow flex items-center justify-center bg-gradient-to-r from-blue-200 to-purple-200">
+          <div className="p-8 bg-white rounded-lg shadow-xl text-center max-w-md">
+            <h2 className="text-2xl font-bold text-gray-800 mb-2">Access Restricted</h2>
+            <p className="text-gray-600">Please contact your administrator for access to this page.</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col min-h-screen">
+      <Header />
+
+      <main className="flex-grow bg-gradient-to-r from-blue-50 to-indigo-100 py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <button
+              onClick={() => router.push('../loggedIn')}
+              className="inline-flex items-center px-4 py-2 bg-white rounded-lg shadow-md hover:bg-gray-50 text-gray-800 transition-colors duration-200"
+            >
+              <svg className="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+              </svg>
+              Back to Dashboard
+            </button>
+          </div>
+
+          <div className="bg-white shadow-xl rounded-lg overflow-hidden">
+            <div className="bg-gradient-to-r from-blue-400 to-indigo-400 px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-bold text-white">Shipping Skid Requests</h1>
+                <p className="text-blue-100 mt-1">
+                  {canManage ? 'Schedule and track skid shipments' : 'View and complete your assigned requests'}
+                </p>
+              </div>
+              {canManage && (
+                <button
+                  onClick={() => setShowAddForm(true)}
+                  className="px-6 py-3 bg-white text-blue-700 rounded-lg font-medium hover:bg-blue-50 transition-colors duration-200 shadow-md whitespace-nowrap"
+                >
+                  + New Request
+                </button>
+              )}
+            </div>
+
+            <div className="px-6 py-8">
+              {error && (
+                <div className="mb-6 bg-red-50 border-l-4 border-red-500 p-4 rounded">
+                  <p className="text-red-700">{error}</p>
+                </div>
+              )}
+              {success && (
+                <div className="mb-6 bg-green-50 border-l-4 border-green-500 p-4 rounded">
+                  <p className="text-green-700">{success}</p>
+                </div>
+              )}
+
+              <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div className="relative w-full sm:w-80">
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Search by PO Number"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+
+                <button
+                  onClick={fetchRequests}
+                  disabled={isLoading}
+                  className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors duration-200 disabled:opacity-50"
+                >
+                  {isLoading ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+
+              {isLoading ? (
+                <div className="text-center py-12">
+                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
+                </div>
+              ) : filteredRequests.length === 0 ? (
+                <div className="text-center py-12">
+                  <p className="text-gray-600">
+                    {searchTerm ? `No requests found for PO "${searchTerm}"` : 'No skid requests yet'}
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full bg-white border border-gray-200 rounded-lg">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">PO Number</th>
+                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
+                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">No of Skids</th>
+                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Driver</th>
+                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
+                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Remark</th>
+                        <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {filteredRequests.map((request, index) => (
+                        <tr key={request.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{request.poNumber}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.customerName}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.noOfSkids}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.driverName || '-'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm">
+                            {request.status === 'Completed' ? (
+                              <span className="text-green-600 font-medium">✓ Completed</span>
+                            ) : (
+                              <span className="text-yellow-600 font-medium">Pending</span>
+                            )}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{request.remark || '-'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm">
+                            {request.status !== 'Completed' && (
+                              <button
+                                onClick={() => openCompleteModal(request.id)}
+                                className="text-green-600 hover:text-green-800 font-medium px-3 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
+                              >
+                                Complete
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {showAddForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div className="bg-gradient-to-r from-blue-400 to-indigo-400 px-6 py-4 rounded-t-lg">
+              <h2 className="text-xl font-bold text-white">New Skid Request</h2>
+            </div>
+            <form onSubmit={handleAddRequest} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Customer Name</label>
+                <input
+                  type="text"
+                  name="customerName"
+                  value={formData.customerName}
+                  onChange={handleInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">PO Number</label>
+                <input
+                  type="text"
+                  name="poNumber"
+                  value={formData.poNumber}
+                  onChange={handleInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">No of Skids</label>
+                <input
+                  type="number"
+                  name="noOfSkids"
+                  min="1"
+                  value={formData.noOfSkids}
+                  onChange={handleInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Driver Name</label>
+                <input
+                  type="text"
+                  name="driverName"
+                  value={formData.driverName}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="Optional - can be assigned later"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md disabled:opacity-50"
+                >
+                  {submitting ? 'Adding...' : 'Add Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showCompleteModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div className="bg-gradient-to-r from-green-400 to-emerald-400 px-6 py-4 rounded-t-lg">
+              <h2 className="text-xl font-bold text-white">Complete Request</h2>
+            </div>
+            <form onSubmit={handleCompleteRequest} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Remark</label>
+                <textarea
+                  value={remarkInput}
+                  onChange={(e) => setRemarkInput(e.target.value)}
+                  rows={3}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+                  placeholder="Any notes about this shipment"
+                />
+              </div>
+              <div className="flex justify-end space-x-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCompleteModal(false);
+                    setSelectedRequestId(null);
+                  }}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md disabled:opacity-50"
+                >
+                  {submitting ? 'Saving...' : 'Mark Completed'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <Footer />
+    </div>
+  );
+}
