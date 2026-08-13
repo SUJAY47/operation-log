@@ -10,7 +10,7 @@ import Footer from '../loggedIn/footer/page';
 
 export default function JobLineupRequest() {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, department } = useAuth();
   const [currentView, setCurrentView] = useState('options');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -268,18 +268,14 @@ export default function JobLineupRequest() {
     filterRequestsByMachine(requests, machine);
   };
 
-  // Get machine options for the filter dropdown based on user email
+  // Get machine options for the filter dropdown based on department
   const getMachineOptions = () => {
-    if (currentUser && currentUser.email) {
-      const userEmail = currentUser.email.toLowerCase();
-      
-      if (userEmail.endsWith('diecutting.com')) {
-        return ['CD3', 'CD4', 'CD5', 'CD6','CD7','CD8','CF1'];
-      } 
+    if (department === 'diecutting') {
+      return ['CD3', 'CD4', 'CD5', 'CD6', 'CD7', 'CD8', 'CF1'];
     }
-    
+
     // Default: return all options
-    return ['CD3', 'CD4', 'CD5', 'CD6', 'CD7', 'CD8','CF1'];
+    return ['CD3', 'CD4', 'CD5', 'CD6', 'CD7', 'CD8', 'CF1'];
   };
 
   const handleCompleteAction = (requestId) => {
@@ -527,7 +523,7 @@ export default function JobLineupRequest() {
 
               {/* Options */}
               <div className="p-8">
-                {currentUser && currentUser.email && currentUser.email.toLowerCase().endsWith('shipping.com') ? (
+                {department === 'shipping' ? (
                   // Shipping users see only View option
                   <div className="flex justify-center">
                     <button

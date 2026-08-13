@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react';
-import { auth, createUserWithEmailAndPassword } from '../../firebase';
+import { auth, createUserWithEmailAndPassword, db } from '../../firebase';
+import { doc, setDoc } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 
 export default function EmailSignup() {
@@ -24,8 +25,18 @@ export default function EmailSignup() {
     }
     
     try {
-      await createUserWithEmailAndPassword(auth, email, password);
-      router.push('/dashboard'); // Redirect to dashboard after successful signup
+      const { user } = await createUserWithEmailAndPassword(auth, email, password);
+
+      // No department is assigned yet - an admin sets it in Firestore
+      // (users/{uid}.department) before this account gets a landing page.
+      await setDoc(doc(db, 'users', user.uid), {
+        email,
+        department: null,
+        role: 'user',
+        createdAt: new Date(),
+      });
+
+      router.push('../loggedIn'); // Redirect to the portal after successful signup
     } catch (err) {
       setError(
         err.code === 'auth/email-already-in-use'

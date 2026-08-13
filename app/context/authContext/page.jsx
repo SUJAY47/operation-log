@@ -1,7 +1,8 @@
 "use client";
 import { createContext, useContext, useState, useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../../../firebase";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "../../../firebase";
 import { useRouter, usePathname } from "next/navigation";
 
 // Create the context
@@ -14,6 +15,8 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
+  const [department, setDepartment] = useState(null);
+  const [role, setRole] = useState(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
@@ -22,13 +25,33 @@ export const AuthProvider = ({ children }) => {
   const publicRoutes = ['./signIn'];
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
+
+      if (user) {
+        // Department/role live in Firestore (users/{uid}) rather than being
+        // derived from the email address, so an admin can assign or change
+        // a user's department without a code change.
+        try {
+          const profileSnap = await getDoc(doc(db, "users", user.uid));
+          const profile = profileSnap.exists() ? profileSnap.data() : {};
+          setDepartment(profile.department || null);
+          setRole(profile.role || "user");
+        } catch (err) {
+          console.error("Error loading user profile:", err);
+          setDepartment(null);
+          setRole("user");
+        }
+      } else {
+        setDepartment(null);
+        setRole(null);
+      }
+
       setLoading(false);
-      
+
       // Check if the current route requires authentication
       const requiresAuth = !publicRoutes.includes(pathname);
-      
+
       if (!user && requiresAuth) {
         // Redirect to login if user is not authenticated and route requires auth
         router.push('./signIn');
@@ -43,6 +66,9 @@ export const AuthProvider = ({ children }) => {
 
   const value = {
     currentUser,
+    department,
+    role,
+    isAdmin: role === "admin",
     loading
   };
 

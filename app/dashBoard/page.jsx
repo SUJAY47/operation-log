@@ -28,7 +28,7 @@ import {
 } from '@heroicons/react/solid';
 
 export default function Dashboard() {
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin } = useAuth();
   const router = useRouter();
   
   // State management
@@ -63,9 +63,6 @@ export default function Dashboard() {
   // Options for dropdowns
   const rackOptions = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   const locationNumbers = Array.from({length: 50}, (_, i) => (i + 1).toString()); // 1-50 range
-
-  // Check if user is admin
-  const isAdmin = currentUser?.email === "sujay@diecutting.com";
 
   useEffect(() => {
     if (!isAdmin) {
