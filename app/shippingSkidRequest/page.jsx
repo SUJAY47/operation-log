@@ -7,6 +7,40 @@ import { useAuth } from '../context/authContext/page';
 import Header from '../loggedIn/header/page';
 import Footer from '../loggedIn/footer/page';
 
+const METHOD_OPTIONS = ['Delivery', 'Transfer'];
+
+// Two views of the same request list - each surfaces the columns relevant to that job phase.
+const PICKING_STAGING_COLUMNS = [
+  { key: 'shNumber', label: 'SH Number' },
+  { key: 'pickingStagingDate', label: 'Picking & Staging Date' },
+  { key: 'orderQuantity', label: 'Order Quantity' },
+  { key: 'estimatedSkid', label: 'Estimated Skid' },
+  { key: 'pickingDriver', label: 'Picking Driver' },
+];
+
+const LOADING_COLUMNS = [
+  { key: 'shNumber', label: 'SH Number' },
+  { key: 'loadingDate', label: 'Loading Date' },
+  { key: 'orderQuantity', label: 'Order Quantity' },
+  { key: 'estimatedSkid', label: 'Estimated Skid' },
+  { key: 'method', label: 'Method' },
+  { key: 'pickingDriver', label: 'Picking Driver' },
+  { key: 'trailerNo', label: 'Trailer No.' },
+  { key: 'driver', label: 'Driver' },
+];
+
+const EMPTY_FORM = {
+  shNumber: '',
+  pickingStagingDate: '',
+  loadingDate: '',
+  orderQuantity: '',
+  estimatedSkid: '',
+  method: '',
+  pickingDriver: '',
+  trailerNo: '',
+  driver: '',
+};
+
 export default function ShippingSkidRequest() {
   const router = useRouter();
   const { currentUser, department, shippingRole, isAdmin } = useAuth();
@@ -14,6 +48,7 @@ export default function ShippingSkidRequest() {
   const canManage = shippingRole === 'manager' || isAdmin;
   const hasAccess = department === 'shipping' || isAdmin;
 
+  const [viewMode, setViewMode] = useState('pickingStaging'); // 'pickingStaging' | 'loading'
   const [requests, setRequests] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -27,45 +62,36 @@ export default function ShippingSkidRequest() {
 
   const [showEditModal, setShowEditModal] = useState(false);
   const [editRequestId, setEditRequestId] = useState(null);
-  const [editFormData, setEditFormData] = useState({
-    customerName: '',
-    poNumber: '',
-    noOfSkids: '',
-    driverName: '',
-    deliveryDate: '',
-  });
+  const [editFormData, setEditFormData] = useState(EMPTY_FORM);
 
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
   const [deleteRequestId, setDeleteRequestId] = useState(null);
 
-  const [formData, setFormData] = useState({
-    customerName: '',
-    poNumber: '',
-    noOfSkids: '',
-    driverName: '',
-    deliveryDate: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
-  // Today's date as YYYY-MM-DD, matching how deliveryDate is stored, so string comparison works.
+  const columns = viewMode === 'loading' ? LOADING_COLUMNS : PICKING_STAGING_COLUMNS;
+  const sortField = viewMode === 'loading' ? 'loadingDate' : 'pickingStagingDate';
+
+  // Today's date as YYYY-MM-DD, matching how dates are stored, so string comparison works.
   const getTodayDate = () => new Date().toISOString().split('T')[0];
 
   const getRowColor = (request) => {
     if (request.status === 'Completed') {
       return 'bg-green-50 hover:bg-green-100';
     }
-    if (request.deliveryDate && request.deliveryDate < getTodayDate()) {
+    if (request.loadingDate && request.loadingDate < getTodayDate()) {
       return 'bg-red-50 hover:bg-red-100';
     }
     return 'bg-yellow-50 hover:bg-yellow-100';
   };
 
-  // Earliest delivery date first; requests with no delivery date go last.
-  const sortByDeliveryDate = (list) =>
+  // Earliest date first for the active view; requests with no date for that field go last.
+  const sortByDate = (list, field) =>
     [...list].sort((a, b) => {
-      if (!a.deliveryDate && !b.deliveryDate) return 0;
-      if (!a.deliveryDate) return 1;
-      if (!b.deliveryDate) return -1;
-      return a.deliveryDate.localeCompare(b.deliveryDate);
+      if (!a[field] && !b[field]) return 0;
+      if (!a[field]) return 1;
+      if (!b[field]) return -1;
+      return a[field].localeCompare(b[field]);
     });
 
   const fetchRequests = async () => {
@@ -80,7 +106,7 @@ export default function ShippingSkidRequest() {
         data.push({ id: docSnap.id, ...docSnap.data() });
       });
 
-      setRequests(sortByDeliveryDate(data));
+      setRequests(data);
     } catch (err) {
       setError('Error fetching requests: ' + err.message);
     } finally {
@@ -107,18 +133,14 @@ export default function ShippingSkidRequest() {
     setSuccess('');
 
     try {
-      if (!formData.customerName || !formData.poNumber || !formData.noOfSkids) {
-        throw new Error('Please fill in Customer Name, PO Number and No of Skids');
+      if (!formData.shNumber || !formData.pickingStagingDate || !formData.loadingDate || !formData.orderQuantity || !formData.estimatedSkid || !formData.method) {
+        throw new Error('Please fill in SH Number, Picking & Staging Date, Loading Date, Order Quantity, Estimated Skid and Method');
       }
 
       const currentTime = new Date();
 
       await addDoc(collection(db, 'shippingSkidRequests'), {
-        customerName: formData.customerName,
-        poNumber: formData.poNumber,
-        noOfSkids: formData.noOfSkids,
-        driverName: formData.driverName,
-        deliveryDate: formData.deliveryDate,
+        ...formData,
         status: 'Pending',
         remark: '',
         createdBy: currentUser.email,
@@ -127,7 +149,7 @@ export default function ShippingSkidRequest() {
       });
 
       setSuccess('Skid request added successfully!');
-      setFormData({ customerName: '', poNumber: '', noOfSkids: '', driverName: '', deliveryDate: '' });
+      setFormData(EMPTY_FORM);
       setShowAddForm(false);
       fetchRequests();
       setTimeout(() => setSuccess(''), 3000);
@@ -175,11 +197,15 @@ export default function ShippingSkidRequest() {
   const openEditModal = (request) => {
     setEditRequestId(request.id);
     setEditFormData({
-      customerName: request.customerName || '',
-      poNumber: request.poNumber || '',
-      noOfSkids: request.noOfSkids || '',
-      driverName: request.driverName || '',
-      deliveryDate: request.deliveryDate || '',
+      shNumber: request.shNumber || '',
+      pickingStagingDate: request.pickingStagingDate || '',
+      loadingDate: request.loadingDate || '',
+      orderQuantity: request.orderQuantity || '',
+      estimatedSkid: request.estimatedSkid || '',
+      method: request.method || '',
+      pickingDriver: request.pickingDriver || '',
+      trailerNo: request.trailerNo || '',
+      driver: request.driver || '',
     });
     setShowEditModal(true);
   };
@@ -196,18 +222,12 @@ export default function ShippingSkidRequest() {
     setError('');
 
     try {
-      if (!editFormData.customerName || !editFormData.poNumber || !editFormData.noOfSkids) {
-        throw new Error('Please fill in Customer Name, PO Number and No of Skids');
+      if (!editFormData.shNumber || !editFormData.pickingStagingDate || !editFormData.loadingDate || !editFormData.orderQuantity || !editFormData.estimatedSkid || !editFormData.method) {
+        throw new Error('Please fill in SH Number, Picking & Staging Date, Loading Date, Order Quantity, Estimated Skid and Method');
       }
 
       const requestRef = doc(db, 'shippingSkidRequests', editRequestId);
-      await updateDoc(requestRef, {
-        customerName: editFormData.customerName,
-        poNumber: editFormData.poNumber,
-        noOfSkids: editFormData.noOfSkids,
-        driverName: editFormData.driverName,
-        deliveryDate: editFormData.deliveryDate,
-      });
+      await updateDoc(requestRef, { ...editFormData });
 
       setSuccess('Request updated successfully');
       setShowEditModal(false);
@@ -245,8 +265,9 @@ export default function ShippingSkidRequest() {
     }
   };
 
-  const filteredRequests = requests.filter((request) =>
-    request.poNumber?.toLowerCase().includes(searchTerm.toLowerCase())
+  const visibleRequests = sortByDate(
+    requests.filter((request) => request.shNumber?.toLowerCase().includes(searchTerm.toLowerCase())),
+    sortField
   );
 
   const renderActionButtons = (request) => (
@@ -275,6 +296,24 @@ export default function ShippingSkidRequest() {
           </button>
         </>
       )}
+    </div>
+  );
+
+  const renderMethodField = (values, onChange) => (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">Method</label>
+      <select
+        name="method"
+        value={values.method}
+        onChange={onChange}
+        required
+        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      >
+        <option value="">Select Method</option>
+        {METHOD_OPTIONS.map((option) => (
+          <option key={option} value={option}>{option}</option>
+        ))}
+      </select>
     </div>
   );
 
@@ -342,13 +381,21 @@ export default function ShippingSkidRequest() {
               )}
 
               <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div className="relative w-full sm:w-80">
+                <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+                  <select
+                    value={viewMode}
+                    onChange={(e) => setViewMode(e.target.value)}
+                    className="px-4 py-2 border border-gray-300 rounded-lg bg-white font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  >
+                    <option value="pickingStaging">Picking and Staging</option>
+                    <option value="loading">Loading</option>
+                  </select>
                   <input
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search by PO Number"
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="Search by SH Number"
+                    className="w-full sm:w-80 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   />
                 </div>
 
@@ -365,20 +412,20 @@ export default function ShippingSkidRequest() {
                 <div className="text-center py-12">
                   <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
                 </div>
-              ) : filteredRequests.length === 0 ? (
+              ) : visibleRequests.length === 0 ? (
                 <div className="text-center py-12">
                   <p className="text-gray-600">
-                    {searchTerm ? `No requests found for PO "${searchTerm}"` : 'No skid requests yet'}
+                    {searchTerm ? `No requests found for SH Number "${searchTerm}"` : 'No skid requests yet'}
                   </p>
                 </div>
               ) : (
                 <>
                   {/* Card list - phones and small tablets */}
                   <div className="md:hidden space-y-4">
-                    {filteredRequests.map((request) => (
+                    {visibleRequests.map((request) => (
                       <div key={request.id} className={`rounded-lg border border-gray-200 p-4 ${getRowColor(request)}`}>
                         <div className="flex justify-between items-start gap-2 mb-3">
-                          <span className="font-bold text-gray-900 break-words">PO: {request.poNumber}</span>
+                          <span className="font-bold text-gray-900 break-words">SH: {request.shNumber}</span>
                           {request.status === 'Completed' ? (
                             <span className="text-green-600 font-medium text-sm whitespace-nowrap">✓ Completed</span>
                           ) : (
@@ -386,22 +433,12 @@ export default function ShippingSkidRequest() {
                           )}
                         </div>
                         <dl className="text-sm text-gray-700 space-y-1 mb-3">
-                          <div className="flex gap-1">
-                            <dt className="font-medium">Customer:</dt>
-                            <dd className="break-words">{request.customerName}</dd>
-                          </div>
-                          <div className="flex gap-1">
-                            <dt className="font-medium">Skids:</dt>
-                            <dd>{request.noOfSkids}</dd>
-                          </div>
-                          <div className="flex gap-1">
-                            <dt className="font-medium">Driver:</dt>
-                            <dd className="break-words">{request.driverName || '-'}</dd>
-                          </div>
-                          <div className="flex gap-1">
-                            <dt className="font-medium">Delivery:</dt>
-                            <dd>{request.deliveryDate || '-'}</dd>
-                          </div>
+                          {columns.slice(1).map((col) => (
+                            <div key={col.key} className="flex gap-1">
+                              <dt className="font-medium">{col.label}:</dt>
+                              <dd className="break-words">{request[col.key] || '-'}</dd>
+                            </div>
+                          ))}
                           <div className="flex gap-1">
                             <dt className="font-medium">Remark:</dt>
                             <dd className="break-words">{request.remark || '-'}</dd>
@@ -414,27 +451,27 @@ export default function ShippingSkidRequest() {
 
                   {/* Table - tablets and up */}
                   <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full table-fixed bg-white border border-gray-200 rounded-lg">
+                    <table className="w-full bg-white border border-gray-200 rounded-lg">
                       <thead className="bg-gray-50">
                         <tr>
-                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">PO Number</th>
-                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Customer Name</th>
-                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Skids</th>
-                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Driver</th>
-                          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Delivery</th>
+                          {columns.map((col) => (
+                            <th key={col.key} className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b whitespace-nowrap">
+                              {col.label}
+                            </th>
+                          ))}
                           <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
                           <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Remark</th>
                           <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Action</th>
                         </tr>
                       </thead>
                       <tbody className="bg-white divide-y divide-gray-200">
-                        {filteredRequests.map((request) => (
+                        {visibleRequests.map((request) => (
                           <tr key={request.id} className={`${getRowColor(request)} transition-colors duration-150`}>
-                            <td className="px-3 py-3 text-sm font-medium text-gray-900 break-words">{request.poNumber}</td>
-                            <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.customerName}</td>
-                            <td className="px-3 py-3 text-sm text-gray-600">{request.noOfSkids}</td>
-                            <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.driverName || '-'}</td>
-                            <td className="px-3 py-3 text-sm text-gray-600">{request.deliveryDate || '-'}</td>
+                            {columns.map((col) => (
+                              <td key={col.key} className="px-3 py-3 text-sm text-gray-600 whitespace-nowrap">
+                                {request[col.key] || '-'}
+                              </td>
+                            ))}
                             <td className="px-3 py-3 text-sm">
                               {request.status === 'Completed' ? (
                                 <span className="text-green-600 font-medium">✓ Completed</span>
@@ -457,65 +494,101 @@ export default function ShippingSkidRequest() {
       </main>
 
       {showAddForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 overflow-y-auto py-8">
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
             <div className="bg-gradient-to-r from-blue-400 to-indigo-400 px-6 py-4 rounded-t-lg">
               <h2 className="text-xl font-bold text-white">New Skid Request</h2>
             </div>
             <form onSubmit={handleAddRequest} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Customer Name</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">SH Number</label>
                 <input
                   type="text"
-                  name="customerName"
-                  value={formData.customerName}
+                  name="shNumber"
+                  value={formData.shNumber}
                   onChange={handleInputChange}
                   required
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">PO Number</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Picking & Staging Date</label>
                 <input
-                  type="text"
-                  name="poNumber"
-                  value={formData.poNumber}
+                  type="date"
+                  name="pickingStagingDate"
+                  value={formData.pickingStagingDate}
                   onChange={handleInputChange}
                   required
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">No of Skids</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Loading Date</label>
+                <input
+                  type="date"
+                  name="loadingDate"
+                  value={formData.loadingDate}
+                  onChange={handleInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Order Quantity</label>
                 <input
                   type="number"
-                  name="noOfSkids"
+                  name="orderQuantity"
                   min="1"
-                  value={formData.noOfSkids}
+                  value={formData.orderQuantity}
                   onChange={handleInputChange}
                   required
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Driver Name</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Estimated Skid</label>
+                <input
+                  type="number"
+                  name="estimatedSkid"
+                  min="1"
+                  value={formData.estimatedSkid}
+                  onChange={handleInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              {renderMethodField(formData, handleInputChange)}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Picking Driver</label>
                 <input
                   type="text"
-                  name="driverName"
-                  value={formData.driverName}
+                  name="pickingDriver"
+                  value={formData.pickingDriver}
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   placeholder="Optional - can be assigned later"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Delivery Date</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Trailer No.</label>
                 <input
-                  type="date"
-                  name="deliveryDate"
-                  value={formData.deliveryDate}
+                  type="text"
+                  name="trailerNo"
+                  value={formData.trailerNo}
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="Optional - can be assigned later"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Driver</label>
+                <input
+                  type="text"
+                  name="driver"
+                  value={formData.driver}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="Optional - can be assigned later"
                 />
               </div>
 
@@ -582,62 +655,96 @@ export default function ShippingSkidRequest() {
       )}
 
       {showEditModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 overflow-y-auto py-8">
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
             <div className="bg-gradient-to-r from-blue-400 to-indigo-400 px-6 py-4 rounded-t-lg">
               <h2 className="text-xl font-bold text-white">Edit Skid Request</h2>
             </div>
             <form onSubmit={handleEditRequest} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Customer Name</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">SH Number</label>
                 <input
                   type="text"
-                  name="customerName"
-                  value={editFormData.customerName}
+                  name="shNumber"
+                  value={editFormData.shNumber}
                   onChange={handleEditInputChange}
                   required
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">PO Number</label>
-                <input
-                  type="text"
-                  name="poNumber"
-                  value={editFormData.poNumber}
-                  onChange={handleEditInputChange}
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">No of Skids</label>
-                <input
-                  type="number"
-                  name="noOfSkids"
-                  min="1"
-                  value={editFormData.noOfSkids}
-                  onChange={handleEditInputChange}
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Driver Name</label>
-                <input
-                  type="text"
-                  name="driverName"
-                  value={editFormData.driverName}
-                  onChange={handleEditInputChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Delivery Date</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Picking & Staging Date</label>
                 <input
                   type="date"
-                  name="deliveryDate"
-                  value={editFormData.deliveryDate}
+                  name="pickingStagingDate"
+                  value={editFormData.pickingStagingDate}
+                  onChange={handleEditInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Loading Date</label>
+                <input
+                  type="date"
+                  name="loadingDate"
+                  value={editFormData.loadingDate}
+                  onChange={handleEditInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Order Quantity</label>
+                <input
+                  type="number"
+                  name="orderQuantity"
+                  min="1"
+                  value={editFormData.orderQuantity}
+                  onChange={handleEditInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Estimated Skid</label>
+                <input
+                  type="number"
+                  name="estimatedSkid"
+                  min="1"
+                  value={editFormData.estimatedSkid}
+                  onChange={handleEditInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              {renderMethodField(editFormData, handleEditInputChange)}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Picking Driver</label>
+                <input
+                  type="text"
+                  name="pickingDriver"
+                  value={editFormData.pickingDriver}
+                  onChange={handleEditInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Trailer No.</label>
+                <input
+                  type="text"
+                  name="trailerNo"
+                  value={editFormData.trailerNo}
+                  onChange={handleEditInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Driver</label>
+                <input
+                  type="text"
+                  name="driver"
+                  value={editFormData.driver}
                   onChange={handleEditInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
