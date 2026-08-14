@@ -66,7 +66,7 @@ const Header = () => {
               </div>
             ) : (
               <Link
-                href="/login"
+                href="/signIn"
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
               >
                 Login
@@ -161,7 +161,7 @@ const Header = () => {
               </div>
             ) : (
               <Link
-                href="/login"
+                href="/signIn"
                 className="block px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
                 onClick={() => setIsMenuOpen(false)}
               >
