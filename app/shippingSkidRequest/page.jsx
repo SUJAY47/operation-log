@@ -8,6 +8,15 @@ import Header from '../loggedIn/header/page';
 import Footer from '../loggedIn/footer/page';
 
 const METHOD_OPTIONS = ['Delivery', 'Transfer'];
+const PICKING_DRIVER_OPTIONS = ['Sharik', 'Raja', 'Owen'];
+const DRIVER_OPTIONS = ['Lux', 'Mike', 'Xian'];
+const TRAILER_OPTIONS = ['#11', '#12', '#13', '#14'];
+
+const formatTimestamp = (ts) => {
+  if (!ts) return '-';
+  const date = ts.toDate ? ts.toDate() : new Date(ts);
+  return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
 
 // Two views of the same request list - each surfaces the columns relevant to that job phase.
 const PICKING_STAGING_COLUMNS = [
@@ -16,6 +25,8 @@ const PICKING_STAGING_COLUMNS = [
   { key: 'orderQuantity', label: 'Order Quantity' },
   { key: 'estimatedSkid', label: 'Estimated Skid' },
   { key: 'pickingDriver', label: 'Picking Driver' },
+  { key: 'startedAt', label: 'Start Time', format: formatTimestamp },
+  { key: 'completedAt', label: 'End Time', format: formatTimestamp },
 ];
 
 const LOADING_COLUMNS = [
@@ -27,6 +38,8 @@ const LOADING_COLUMNS = [
   { key: 'pickingDriver', label: 'Picking Driver' },
   { key: 'trailerNo', label: 'Trailer No.' },
   { key: 'driver', label: 'Driver' },
+  { key: 'startedAt', label: 'Start Time', format: formatTimestamp },
+  { key: 'completedAt', label: 'End Time', format: formatTimestamp },
 ];
 
 const EMPTY_FORM = {
@@ -55,7 +68,7 @@ export default function ShippingSkidRequest() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
-  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [showEndModal, setShowEndModal] = useState(false);
   const [selectedRequestId, setSelectedRequestId] = useState(null);
   const [remarkInput, setRemarkInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -160,13 +173,34 @@ export default function ShippingSkidRequest() {
     }
   };
 
-  const openCompleteModal = (requestId) => {
-    setSelectedRequestId(requestId);
-    setRemarkInput('');
-    setShowCompleteModal(true);
+  const handleStartRequest = async (requestId) => {
+    setSubmitting(true);
+    setError('');
+
+    try {
+      const requestRef = doc(db, 'shippingSkidRequests', requestId);
+      await updateDoc(requestRef, {
+        startedAt: new Date(),
+        startedBy: currentUser.email,
+      });
+
+      setSuccess('Job started');
+      fetchRequests();
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      setError('Error starting request: ' + err.message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleCompleteRequest = async (e) => {
+  const openEndModal = (requestId) => {
+    setSelectedRequestId(requestId);
+    setRemarkInput('');
+    setShowEndModal(true);
+  };
+
+  const handleEndRequest = async (e) => {
     e.preventDefault();
     if (!selectedRequestId) return;
     setSubmitting(true);
@@ -182,7 +216,7 @@ export default function ShippingSkidRequest() {
       });
 
       setSuccess('Request marked as completed');
-      setShowCompleteModal(false);
+      setShowEndModal(false);
       setSelectedRequestId(null);
       setRemarkInput('');
       fetchRequests();
@@ -272,12 +306,21 @@ export default function ShippingSkidRequest() {
 
   const renderActionButtons = (request) => (
     <div className="flex flex-wrap gap-1">
-      {request.status !== 'Completed' && (
+      {request.status !== 'Completed' && !request.startedAt && (
         <button
-          onClick={() => openCompleteModal(request.id)}
+          onClick={() => handleStartRequest(request.id)}
+          disabled={submitting}
+          className="text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1 rounded border border-indigo-600 hover:bg-indigo-50 transition-colors duration-200 disabled:opacity-50"
+        >
+          Start
+        </button>
+      )}
+      {request.status !== 'Completed' && request.startedAt && (
+        <button
+          onClick={() => openEndModal(request.id)}
           className="text-green-600 hover:text-green-800 font-medium px-2 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
         >
-          Complete
+          End
         </button>
       )}
       {canManage && (
@@ -299,18 +342,18 @@ export default function ShippingSkidRequest() {
     </div>
   );
 
-  const renderMethodField = (values, onChange) => (
+  const renderSelectField = (label, name, options, values, onChange, required = false) => (
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">Method</label>
+      <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
       <select
-        name="method"
-        value={values.method}
+        name={name}
+        value={values[name]}
         onChange={onChange}
-        required
+        required={required}
         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
       >
-        <option value="">Select Method</option>
-        {METHOD_OPTIONS.map((option) => (
+        <option value="">{required ? `Select ${label}` : 'Not assigned yet'}</option>
+        {options.map((option) => (
           <option key={option} value={option}>{option}</option>
         ))}
       </select>
@@ -428,6 +471,8 @@ export default function ShippingSkidRequest() {
                           <span className="font-bold text-gray-900 break-words">SH: {request.shNumber}</span>
                           {request.status === 'Completed' ? (
                             <span className="text-green-600 font-medium text-sm whitespace-nowrap">✓ Completed</span>
+                          ) : request.startedAt ? (
+                            <span className="text-indigo-600 font-medium text-sm whitespace-nowrap">In Progress</span>
                           ) : (
                             <span className="text-yellow-700 font-medium text-sm whitespace-nowrap">Pending</span>
                           )}
@@ -436,7 +481,7 @@ export default function ShippingSkidRequest() {
                           {columns.slice(1).map((col) => (
                             <div key={col.key} className="flex gap-1">
                               <dt className="font-medium">{col.label}:</dt>
-                              <dd className="break-words">{request[col.key] || '-'}</dd>
+                              <dd className="break-words">{col.format ? col.format(request[col.key]) : (request[col.key] || '-')}</dd>
                             </div>
                           ))}
                           <div className="flex gap-1">
@@ -469,12 +514,14 @@ export default function ShippingSkidRequest() {
                           <tr key={request.id} className={`${getRowColor(request)} transition-colors duration-150`}>
                             {columns.map((col) => (
                               <td key={col.key} className="px-3 py-3 text-sm text-gray-600 whitespace-nowrap">
-                                {request[col.key] || '-'}
+                                {col.format ? col.format(request[col.key]) : (request[col.key] || '-')}
                               </td>
                             ))}
                             <td className="px-3 py-3 text-sm">
                               {request.status === 'Completed' ? (
                                 <span className="text-green-600 font-medium">✓ Completed</span>
+                              ) : request.startedAt ? (
+                                <span className="text-indigo-600 font-medium">In Progress</span>
                               ) : (
                                 <span className="text-yellow-600 font-medium">Pending</span>
                               )}
@@ -557,40 +604,10 @@ export default function ShippingSkidRequest() {
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
-              {renderMethodField(formData, handleInputChange)}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Picking Driver</label>
-                <input
-                  type="text"
-                  name="pickingDriver"
-                  value={formData.pickingDriver}
-                  onChange={handleInputChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  placeholder="Optional - can be assigned later"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Trailer No.</label>
-                <input
-                  type="text"
-                  name="trailerNo"
-                  value={formData.trailerNo}
-                  onChange={handleInputChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  placeholder="Optional - can be assigned later"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Driver</label>
-                <input
-                  type="text"
-                  name="driver"
-                  value={formData.driver}
-                  onChange={handleInputChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  placeholder="Optional - can be assigned later"
-                />
-              </div>
+              {renderSelectField('Method', 'method', METHOD_OPTIONS, formData, handleInputChange, true)}
+              {renderSelectField('Picking Driver', 'pickingDriver', PICKING_DRIVER_OPTIONS, formData, handleInputChange)}
+              {renderSelectField('Trailer No.', 'trailerNo', TRAILER_OPTIONS, formData, handleInputChange)}
+              {renderSelectField('Driver', 'driver', DRIVER_OPTIONS, formData, handleInputChange)}
 
               <div className="flex justify-end space-x-3 pt-4">
                 <button
@@ -613,13 +630,13 @@ export default function ShippingSkidRequest() {
         </div>
       )}
 
-      {showCompleteModal && (
+      {showEndModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
             <div className="bg-gradient-to-r from-green-400 to-emerald-400 px-6 py-4 rounded-t-lg">
-              <h2 className="text-xl font-bold text-white">Complete Request</h2>
+              <h2 className="text-xl font-bold text-white">End Job</h2>
             </div>
-            <form onSubmit={handleCompleteRequest} className="p-6 space-y-4">
+            <form onSubmit={handleEndRequest} className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Remark</label>
                 <textarea
@@ -634,7 +651,7 @@ export default function ShippingSkidRequest() {
                 <button
                   type="button"
                   onClick={() => {
-                    setShowCompleteModal(false);
+                    setShowEndModal(false);
                     setSelectedRequestId(null);
                   }}
                   className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
@@ -646,7 +663,7 @@ export default function ShippingSkidRequest() {
                   disabled={submitting}
                   className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md disabled:opacity-50"
                 >
-                  {submitting ? 'Saving...' : 'Mark Completed'}
+                  {submitting ? 'Saving...' : 'End & Mark Completed'}
                 </button>
               </div>
             </form>
@@ -718,37 +735,10 @@ export default function ShippingSkidRequest() {
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
-              {renderMethodField(editFormData, handleEditInputChange)}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Picking Driver</label>
-                <input
-                  type="text"
-                  name="pickingDriver"
-                  value={editFormData.pickingDriver}
-                  onChange={handleEditInputChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Trailer No.</label>
-                <input
-                  type="text"
-                  name="trailerNo"
-                  value={editFormData.trailerNo}
-                  onChange={handleEditInputChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Driver</label>
-                <input
-                  type="text"
-                  name="driver"
-                  value={editFormData.driver}
-                  onChange={handleEditInputChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
+              {renderSelectField('Method', 'method', METHOD_OPTIONS, editFormData, handleEditInputChange, true)}
+              {renderSelectField('Picking Driver', 'pickingDriver', PICKING_DRIVER_OPTIONS, editFormData, handleEditInputChange)}
+              {renderSelectField('Trailer No.', 'trailerNo', TRAILER_OPTIONS, editFormData, handleEditInputChange)}
+              {renderSelectField('Driver', 'driver', DRIVER_OPTIONS, editFormData, handleEditInputChange)}
 
               <div className="flex justify-end space-x-3 pt-4">
                 <button
