@@ -9,6 +9,7 @@ import Footer from '../loggedIn/footer/page';
 
 const METHOD_OPTIONS = ['Delivery', 'Transfer'];
 const PICKING_DRIVER_OPTIONS = ['Sharik', 'Raja', 'Owen'];
+const LOADING_DRIVER_OPTIONS = ['Sharik', 'Raja', 'Owen'];
 const DRIVER_OPTIONS = ['Lux', 'Mike', 'Xian'];
 const TRAILER_OPTIONS = ['#11', '#12', '#13', '#14'];
 
@@ -18,17 +19,17 @@ const formatTimestamp = (ts) => {
   return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
-// Two views of the same request list - each surfaces the columns relevant to that job phase.
+// Two separate, sequential processes sharing one record: Loading can't start
+// until Picking & Staging is Completed. Each has its own start/end/status/remark.
 const PICKING_STAGING_COLUMNS = [
   { key: 'shNumber', label: 'SH Number' },
   { key: 'pickingStagingDate', label: 'Picking & Staging Date' },
   { key: 'orderQuantity', label: 'Order Quantity' },
   { key: 'estimatedSkid', label: 'Estimated Skid' },
   { key: 'pickingDriver', label: 'Picking Driver' },
-  { key: 'startedAt', label: 'Start Time', format: formatTimestamp },
-  { key: 'completedAt', label: 'End Time', format: formatTimestamp },
+  { key: 'pickingStagingStartedAt', label: 'Start Time', format: formatTimestamp },
+  { key: 'pickingStagingCompletedAt', label: 'End Time', format: formatTimestamp },
   { key: 'ticketPhotoUrl', label: 'Ticket Photo' },
-  { key: 'ticketVerified', label: 'Ticket Verified' },
 ];
 
 const LOADING_COLUMNS = [
@@ -37,13 +38,12 @@ const LOADING_COLUMNS = [
   { key: 'orderQuantity', label: 'Order Quantity' },
   { key: 'estimatedSkid', label: 'Estimated Skid' },
   { key: 'method', label: 'Method' },
-  { key: 'pickingDriver', label: 'Picking Driver' },
+  { key: 'loadingDriver', label: 'Loading Driver' },
   { key: 'trailerNo', label: 'Trailer No.' },
   { key: 'driver', label: 'Driver' },
-  { key: 'startedAt', label: 'Start Time', format: formatTimestamp },
-  { key: 'completedAt', label: 'End Time', format: formatTimestamp },
+  { key: 'loadingStartedAt', label: 'Start Time', format: formatTimestamp },
+  { key: 'loadingCompletedAt', label: 'End Time', format: formatTimestamp },
   { key: 'ticketPhotoUrl', label: 'Ticket Photo' },
-  { key: 'ticketVerified', label: 'Ticket Verified' },
 ];
 
 const EMPTY_FORM = {
@@ -54,6 +54,7 @@ const EMPTY_FORM = {
   estimatedSkid: '',
   method: '',
   pickingDriver: '',
+  loadingDriver: '',
   trailerNo: '',
   driver: '',
 };
@@ -74,6 +75,7 @@ export default function ShippingSkidRequest() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [showEndModal, setShowEndModal] = useState(false);
   const [selectedRequestId, setSelectedRequestId] = useState(null);
+  const [selectedPhase, setSelectedPhase] = useState(null);
   const [remarkInput, setRemarkInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -90,11 +92,6 @@ export default function ShippingSkidRequest() {
 
   const [showImagePreview, setShowImagePreview] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState('');
-
-  const [showVerifyModal, setShowVerifyModal] = useState(false);
-  const [verifyRequestId, setVerifyRequestId] = useState(null);
-  const [verifyPhotoFile, setVerifyPhotoFile] = useState(null);
-  const [verifyNote, setVerifyNote] = useState('');
 
   const columns = viewMode === 'loading' ? LOADING_COLUMNS : PICKING_STAGING_COLUMNS;
   const sortField = viewMode === 'loading' ? 'loadingDate' : 'pickingStagingDate';
@@ -134,14 +131,39 @@ export default function ShippingSkidRequest() {
     setShowImagePreview(true);
   };
 
+  // Loading is blocked until Picking & Staging is Completed for this record.
+  const isLoadingBlocked = (request) => viewMode === 'loading' && request.pickingStagingStatus !== 'Completed';
+
+  const isFullyLocked = (request) => request.pickingStagingStatus === 'Completed' && request.loadingStatus === 'Completed';
+
   const getRowColor = (request) => {
-    if (request.status === 'Completed') {
+    if (isLoadingBlocked(request)) {
+      return 'bg-gray-100 hover:bg-gray-200';
+    }
+    const status = viewMode === 'loading' ? request.loadingStatus : request.pickingStagingStatus;
+    if (status === 'Completed') {
       return 'bg-green-50 hover:bg-green-100';
     }
-    if (request.loadingDate && request.loadingDate < getTodayDate()) {
+    const dueDate = viewMode === 'loading' ? request.loadingDate : request.pickingStagingDate;
+    if (dueDate && dueDate < getTodayDate()) {
       return 'bg-red-50 hover:bg-red-100';
     }
     return 'bg-yellow-50 hover:bg-yellow-100';
+  };
+
+  const renderStatusBadge = (request) => {
+    if (isLoadingBlocked(request)) {
+      return <span className="text-gray-500 font-medium">Waiting</span>;
+    }
+    const status = viewMode === 'loading' ? request.loadingStatus : request.pickingStagingStatus;
+    const startedAt = viewMode === 'loading' ? request.loadingStartedAt : request.pickingStagingStartedAt;
+    if (status === 'Completed') {
+      return <span className="text-green-600 font-medium">✓ Completed</span>;
+    }
+    if (startedAt) {
+      return <span className="text-indigo-600 font-medium">In Progress</span>;
+    }
+    return <span className="text-yellow-600 font-medium">Pending</span>;
   };
 
   // Earliest date first for the active view; requests with no date for that field go last.
@@ -206,11 +228,10 @@ export default function ShippingSkidRequest() {
       await addDoc(collection(db, 'shippingSkidRequests'), {
         ...formData,
         ticketPhotoUrl,
-        ticketVerified: false,
-        ticketVerifiedPhotoUrl: '',
-        ticketVerifiedNote: '',
-        status: 'Pending',
-        remark: '',
+        pickingStagingStatus: 'Pending',
+        pickingStagingRemark: '',
+        loadingStatus: 'Pending',
+        loadingRemark: '',
         createdBy: currentUser.email,
         createdAt: currentTime,
         timestamp: currentTime.getTime(),
@@ -229,15 +250,16 @@ export default function ShippingSkidRequest() {
     }
   };
 
-  const handleStartRequest = async (requestId) => {
+  const handleStartRequest = async (requestId, phase) => {
     setSubmitting(true);
     setError('');
 
     try {
+      const fieldPrefix = phase === 'loading' ? 'loading' : 'pickingStaging';
       const requestRef = doc(db, 'shippingSkidRequests', requestId);
       await updateDoc(requestRef, {
-        startedAt: new Date(),
-        startedBy: currentUser.email,
+        [`${fieldPrefix}StartedAt`]: new Date(),
+        [`${fieldPrefix}StartedBy`]: currentUser.email,
       });
 
       setSuccess('Job started');
@@ -250,30 +272,33 @@ export default function ShippingSkidRequest() {
     }
   };
 
-  const openEndModal = (requestId) => {
+  const openEndModal = (requestId, phase) => {
     setSelectedRequestId(requestId);
+    setSelectedPhase(phase);
     setRemarkInput('');
     setShowEndModal(true);
   };
 
   const handleEndRequest = async (e) => {
     e.preventDefault();
-    if (!selectedRequestId) return;
+    if (!selectedRequestId || !selectedPhase) return;
     setSubmitting(true);
     setError('');
 
     try {
+      const fieldPrefix = selectedPhase === 'loading' ? 'loading' : 'pickingStaging';
       const requestRef = doc(db, 'shippingSkidRequests', selectedRequestId);
       await updateDoc(requestRef, {
-        status: 'Completed',
-        remark: remarkInput,
-        completedBy: currentUser.email,
-        completedAt: new Date(),
+        [`${fieldPrefix}Status`]: 'Completed',
+        [`${fieldPrefix}Remark`]: remarkInput,
+        [`${fieldPrefix}CompletedAt`]: new Date(),
+        [`${fieldPrefix}CompletedBy`]: currentUser.email,
       });
 
-      setSuccess('Request marked as completed');
+      setSuccess('Marked as completed');
       setShowEndModal(false);
       setSelectedRequestId(null);
+      setSelectedPhase(null);
       setRemarkInput('');
       fetchRequests();
       setTimeout(() => setSuccess(''), 3000);
@@ -294,6 +319,7 @@ export default function ShippingSkidRequest() {
       estimatedSkid: request.estimatedSkid || '',
       method: request.method || '',
       pickingDriver: request.pickingDriver || '',
+      loadingDriver: request.loadingDriver || '',
       trailerNo: request.trailerNo || '',
       driver: request.driver || '',
     });
@@ -338,51 +364,6 @@ export default function ShippingSkidRequest() {
     }
   };
 
-  const openVerifyModal = (requestId) => {
-    setVerifyRequestId(requestId);
-    setVerifyPhotoFile(null);
-    setVerifyNote('');
-    setShowVerifyModal(true);
-  };
-
-  const handleVerifyRequest = async (e) => {
-    e.preventDefault();
-    if (!verifyRequestId) return;
-
-    if (!verifyPhotoFile || !verifyNote.trim()) {
-      setError('Please upload a ticket photo and write a note to verify');
-      return;
-    }
-
-    setSubmitting(true);
-    setError('');
-
-    try {
-      const url = await uploadToImageKit(verifyPhotoFile, `/shippingTickets/${verifyRequestId}/verification`);
-
-      const requestRef = doc(db, 'shippingSkidRequests', verifyRequestId);
-      await updateDoc(requestRef, {
-        ticketVerified: true,
-        ticketVerifiedPhotoUrl: url,
-        ticketVerifiedNote: verifyNote,
-        ticketVerifiedBy: currentUser.email,
-        ticketVerifiedAt: new Date(),
-      });
-
-      setSuccess('Ticket verified successfully');
-      setShowVerifyModal(false);
-      setVerifyRequestId(null);
-      setVerifyPhotoFile(null);
-      setVerifyNote('');
-      fetchRequests();
-      setTimeout(() => setSuccess(''), 3000);
-    } catch (err) {
-      setError('Error verifying ticket: ' + err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const openDeleteModal = (requestId) => {
     setDeleteRequestId(requestId);
     setShowDeleteConfirmModal(true);
@@ -412,66 +393,60 @@ export default function ShippingSkidRequest() {
     sortField
   );
 
-  const renderActionButtons = (request) => (
-    <div className="flex flex-wrap gap-1">
-      {request.status !== 'Completed' && !request.startedAt && (
-        <button
-          onClick={() => handleStartRequest(request.id)}
-          disabled={submitting}
-          className="text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1 rounded border border-indigo-600 hover:bg-indigo-50 transition-colors duration-200 disabled:opacity-50"
-        >
-          Start
-        </button>
-      )}
-      {request.status !== 'Completed' && request.startedAt && (
-        <button
-          onClick={() => openEndModal(request.id)}
-          className="text-green-600 hover:text-green-800 font-medium px-2 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
-        >
-          End
-        </button>
-      )}
-      {!canManage && request.status === 'Completed' && !request.ticketVerified && (
-        <button
-          onClick={() => openVerifyModal(request.id)}
-          className="text-purple-600 hover:text-purple-800 font-medium px-2 py-1 rounded border border-purple-600 hover:bg-purple-50 transition-colors duration-200"
-        >
-          Verify Ticket
-        </button>
-      )}
-      {canManage && (
-        <>
+  const renderActionButtons = (request) => {
+    const phase = viewMode;
+    const status = phase === 'loading' ? request.loadingStatus : request.pickingStagingStatus;
+    const startedAt = phase === 'loading' ? request.loadingStartedAt : request.pickingStagingStartedAt;
+    const blocked = isLoadingBlocked(request);
+    const locked = isFullyLocked(request);
+
+    return (
+      <div className="flex flex-wrap gap-1 items-center">
+        {!blocked && status !== 'Completed' && !startedAt && (
+          <button
+            onClick={() => handleStartRequest(request.id, phase)}
+            disabled={submitting}
+            className="text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1 rounded border border-indigo-600 hover:bg-indigo-50 transition-colors duration-200 disabled:opacity-50"
+          >
+            Start
+          </button>
+        )}
+        {!blocked && status !== 'Completed' && startedAt && (
+          <button
+            onClick={() => openEndModal(request.id, phase)}
+            className="text-green-600 hover:text-green-800 font-medium px-2 py-1 rounded border border-green-600 hover:bg-green-50 transition-colors duration-200"
+          >
+            End
+          </button>
+        )}
+        {blocked && (
+          <span className="text-xs text-gray-400 italic">Waiting on Picking & Staging</span>
+        )}
+        {canManage && !locked && (
           <button
             onClick={() => openEditModal(request)}
             className="text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded border border-blue-600 hover:bg-blue-50 transition-colors duration-200"
           >
             Edit
           </button>
+        )}
+        {canManage && (
           <button
             onClick={() => openDeleteModal(request.id)}
             className="text-red-600 hover:text-red-800 font-medium px-2 py-1 rounded border border-red-600 hover:bg-red-50 transition-colors duration-200"
           >
             Delete
           </button>
-        </>
-      )}
-    </div>
-  );
+        )}
+      </div>
+    );
+  };
 
   const renderCellValue = (request, col) => {
     if (col.key === 'ticketPhotoUrl') {
       return request.ticketPhotoUrl ? (
         <button onClick={() => openImagePreview(request.ticketPhotoUrl)} className="text-blue-600 hover:text-blue-800 underline">
           View
-        </button>
-      ) : (
-        <span className="text-gray-400">-</span>
-      );
-    }
-    if (col.key === 'ticketVerified') {
-      return request.ticketVerified ? (
-        <button onClick={() => openImagePreview(request.ticketVerifiedPhotoUrl)} className="text-green-600 hover:text-green-800 font-medium underline">
-          ✓ Verified
         </button>
       ) : (
         <span className="text-gray-400">-</span>
@@ -537,7 +512,7 @@ export default function ShippingSkidRequest() {
               <div>
                 <h1 className="text-3xl font-bold text-white">Shipping Skid Requests</h1>
                 <p className="text-blue-100 mt-1">
-                  {canManage ? 'Schedule and track skid shipments' : 'View and complete your assigned requests'}
+                  {canManage ? 'Schedule and track skid shipments' : 'View and work your assigned requests'}
                 </p>
               </div>
               {canManage && (
@@ -608,13 +583,7 @@ export default function ShippingSkidRequest() {
                       <div key={request.id} className={`rounded-lg border border-gray-200 p-4 ${getRowColor(request)}`}>
                         <div className="flex justify-between items-start gap-2 mb-3">
                           <span className="font-bold text-gray-900 break-words">SH: {request.shNumber}</span>
-                          {request.status === 'Completed' ? (
-                            <span className="text-green-600 font-medium text-sm whitespace-nowrap">✓ Completed</span>
-                          ) : request.startedAt ? (
-                            <span className="text-indigo-600 font-medium text-sm whitespace-nowrap">In Progress</span>
-                          ) : (
-                            <span className="text-yellow-700 font-medium text-sm whitespace-nowrap">Pending</span>
-                          )}
+                          <span className="text-sm whitespace-nowrap">{renderStatusBadge(request)}</span>
                         </div>
                         <dl className="text-sm text-gray-700 space-y-1 mb-3">
                           {columns.slice(1).map((col) => (
@@ -625,7 +594,9 @@ export default function ShippingSkidRequest() {
                           ))}
                           <div className="flex gap-1">
                             <dt className="font-medium">Remark:</dt>
-                            <dd className="break-words">{request.remark || '-'}</dd>
+                            <dd className="break-words">
+                              {(viewMode === 'loading' ? request.loadingRemark : request.pickingStagingRemark) || '-'}
+                            </dd>
                           </div>
                         </dl>
                         {renderActionButtons(request)}
@@ -656,16 +627,10 @@ export default function ShippingSkidRequest() {
                                 {renderCellValue(request, col)}
                               </td>
                             ))}
-                            <td className="px-3 py-3 text-sm">
-                              {request.status === 'Completed' ? (
-                                <span className="text-green-600 font-medium">✓ Completed</span>
-                              ) : request.startedAt ? (
-                                <span className="text-indigo-600 font-medium">In Progress</span>
-                              ) : (
-                                <span className="text-yellow-600 font-medium">Pending</span>
-                              )}
+                            <td className="px-3 py-3 text-sm">{renderStatusBadge(request)}</td>
+                            <td className="px-3 py-3 text-sm text-gray-600 break-words">
+                              {(viewMode === 'loading' ? request.loadingRemark : request.pickingStagingRemark) || '-'}
                             </td>
-                            <td className="px-3 py-3 text-sm text-gray-600 break-words">{request.remark || '-'}</td>
                             <td className="px-3 py-3 text-sm">{renderActionButtons(request)}</td>
                           </tr>
                         ))}
@@ -745,6 +710,7 @@ export default function ShippingSkidRequest() {
               </div>
               {renderSelectField('Method', 'method', METHOD_OPTIONS, formData, handleInputChange, true)}
               {renderSelectField('Picking Driver', 'pickingDriver', PICKING_DRIVER_OPTIONS, formData, handleInputChange)}
+              {renderSelectField('Loading Driver', 'loadingDriver', LOADING_DRIVER_OPTIONS, formData, handleInputChange)}
               {renderSelectField('Trailer No.', 'trailerNo', TRAILER_OPTIONS, formData, handleInputChange)}
               {renderSelectField('Driver', 'driver', DRIVER_OPTIONS, formData, handleInputChange)}
               <div>
@@ -785,7 +751,9 @@ export default function ShippingSkidRequest() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
             <div className="bg-gradient-to-r from-green-400 to-emerald-400 px-6 py-4 rounded-t-lg">
-              <h2 className="text-xl font-bold text-white">End Job</h2>
+              <h2 className="text-xl font-bold text-white">
+                End {selectedPhase === 'loading' ? 'Loading' : 'Picking & Staging'}
+              </h2>
             </div>
             <form onSubmit={handleEndRequest} className="p-6 space-y-4">
               <div>
@@ -804,6 +772,7 @@ export default function ShippingSkidRequest() {
                   onClick={() => {
                     setShowEndModal(false);
                     setSelectedRequestId(null);
+                    setSelectedPhase(null);
                   }}
                   className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
                 >
@@ -888,6 +857,7 @@ export default function ShippingSkidRequest() {
               </div>
               {renderSelectField('Method', 'method', METHOD_OPTIONS, editFormData, handleEditInputChange, true)}
               {renderSelectField('Picking Driver', 'pickingDriver', PICKING_DRIVER_OPTIONS, editFormData, handleEditInputChange)}
+              {renderSelectField('Loading Driver', 'loadingDriver', LOADING_DRIVER_OPTIONS, editFormData, handleEditInputChange)}
               {renderSelectField('Trailer No.', 'trailerNo', TRAILER_OPTIONS, editFormData, handleEditInputChange)}
               {renderSelectField('Driver', 'driver', DRIVER_OPTIONS, editFormData, handleEditInputChange)}
               <div>
@@ -956,59 +926,6 @@ export default function ShippingSkidRequest() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {showVerifyModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
-            <div className="bg-gradient-to-r from-purple-500 to-indigo-500 px-6 py-4 rounded-t-lg">
-              <h2 className="text-xl font-bold text-white">Verify Ticket</h2>
-            </div>
-            <form onSubmit={handleVerifyRequest} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Ticket Photo</label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setVerifyPhotoFile(e.target.files[0])}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-                {verifyPhotoFile && (
-                  <p className="text-xs text-gray-500 mt-1">Selected: {verifyPhotoFile.name}</p>
-                )}
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Note</label>
-                <textarea
-                  value={verifyNote}
-                  onChange={(e) => setVerifyNote(e.target.value)}
-                  rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  placeholder="Notes about the ticket"
-                />
-              </div>
-              <div className="flex justify-end space-x-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowVerifyModal(false);
-                    setVerifyRequestId(null);
-                  }}
-                  className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-md disabled:opacity-50"
-                >
-                  {submitting ? 'Uploading...' : 'Submit Verification'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
