@@ -27,6 +27,8 @@ const PICKING_STAGING_COLUMNS = [
   { key: 'pickingDriver', label: 'Picking Driver' },
   { key: 'startedAt', label: 'Start Time', format: formatTimestamp },
   { key: 'completedAt', label: 'End Time', format: formatTimestamp },
+  { key: 'ticketPhotoUrl', label: 'Ticket Photo' },
+  { key: 'ticketVerified', label: 'Ticket Verified' },
 ];
 
 const LOADING_COLUMNS = [
@@ -40,6 +42,8 @@ const LOADING_COLUMNS = [
   { key: 'driver', label: 'Driver' },
   { key: 'startedAt', label: 'Start Time', format: formatTimestamp },
   { key: 'completedAt', label: 'End Time', format: formatTimestamp },
+  { key: 'ticketPhotoUrl', label: 'Ticket Photo' },
+  { key: 'ticketVerified', label: 'Ticket Verified' },
 ];
 
 const EMPTY_FORM = {
@@ -81,12 +85,54 @@ export default function ShippingSkidRequest() {
   const [deleteRequestId, setDeleteRequestId] = useState(null);
 
   const [formData, setFormData] = useState(EMPTY_FORM);
+  const [ticketPhotoFile, setTicketPhotoFile] = useState(null);
+  const [editTicketPhotoFile, setEditTicketPhotoFile] = useState(null);
+
+  const [showImagePreview, setShowImagePreview] = useState(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState('');
+
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
+  const [verifyRequestId, setVerifyRequestId] = useState(null);
+  const [verifyPhotoFile, setVerifyPhotoFile] = useState(null);
+  const [verifyNote, setVerifyNote] = useState('');
 
   const columns = viewMode === 'loading' ? LOADING_COLUMNS : PICKING_STAGING_COLUMNS;
   const sortField = viewMode === 'loading' ? 'loadingDate' : 'pickingStagingDate';
 
   // Today's date as YYYY-MM-DD, matching how dates are stored, so string comparison works.
   const getTodayDate = () => new Date().toISOString().split('T')[0];
+
+  const uploadToImageKit = async (file, folder) => {
+    const authRes = await fetch('/api/imagekit-auth');
+    const authData = await authRes.json();
+
+    if (!authData.token || !authData.expire || !authData.signature) {
+      throw new Error('Invalid auth response from server');
+    }
+
+    const data = new FormData();
+    data.append('file', file);
+    data.append('fileName', `${Date.now()}_${file.name}`);
+    data.append('folder', folder);
+    data.append('token', authData.token);
+    data.append('expire', String(authData.expire));
+    data.append('signature', authData.signature);
+    data.append('publicKey', authData.publicKey);
+
+    const uploadRes = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
+      method: 'POST',
+      body: data,
+    });
+
+    const uploadData = await uploadRes.json();
+    if (!uploadRes.ok) throw new Error(uploadData.message || 'Upload failed');
+    return uploadData.url;
+  };
+
+  const openImagePreview = (url) => {
+    setPreviewImageUrl(url);
+    setShowImagePreview(true);
+  };
 
   const getRowColor = (request) => {
     if (request.status === 'Completed') {
@@ -152,8 +198,17 @@ export default function ShippingSkidRequest() {
 
       const currentTime = new Date();
 
+      let ticketPhotoUrl = '';
+      if (ticketPhotoFile) {
+        ticketPhotoUrl = await uploadToImageKit(ticketPhotoFile, `/shippingTickets/${currentTime.getTime()}`);
+      }
+
       await addDoc(collection(db, 'shippingSkidRequests'), {
         ...formData,
+        ticketPhotoUrl,
+        ticketVerified: false,
+        ticketVerifiedPhotoUrl: '',
+        ticketVerifiedNote: '',
         status: 'Pending',
         remark: '',
         createdBy: currentUser.email,
@@ -163,6 +218,7 @@ export default function ShippingSkidRequest() {
 
       setSuccess('Skid request added successfully!');
       setFormData(EMPTY_FORM);
+      setTicketPhotoFile(null);
       setShowAddForm(false);
       fetchRequests();
       setTimeout(() => setSuccess(''), 3000);
@@ -241,6 +297,7 @@ export default function ShippingSkidRequest() {
       trailerNo: request.trailerNo || '',
       driver: request.driver || '',
     });
+    setEditTicketPhotoFile(null);
     setShowEditModal(true);
   };
 
@@ -260,16 +317,67 @@ export default function ShippingSkidRequest() {
         throw new Error('Please fill in SH Number, Picking & Staging Date, Loading Date, Order Quantity, Estimated Skid and Method');
       }
 
+      const updates = { ...editFormData };
+      if (editTicketPhotoFile) {
+        updates.ticketPhotoUrl = await uploadToImageKit(editTicketPhotoFile, `/shippingTickets/${editRequestId}`);
+      }
+
       const requestRef = doc(db, 'shippingSkidRequests', editRequestId);
-      await updateDoc(requestRef, { ...editFormData });
+      await updateDoc(requestRef, updates);
 
       setSuccess('Request updated successfully');
       setShowEditModal(false);
       setEditRequestId(null);
+      setEditTicketPhotoFile(null);
       fetchRequests();
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openVerifyModal = (requestId) => {
+    setVerifyRequestId(requestId);
+    setVerifyPhotoFile(null);
+    setVerifyNote('');
+    setShowVerifyModal(true);
+  };
+
+  const handleVerifyRequest = async (e) => {
+    e.preventDefault();
+    if (!verifyRequestId) return;
+
+    if (!verifyPhotoFile || !verifyNote.trim()) {
+      setError('Please upload a ticket photo and write a note to verify');
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+
+    try {
+      const url = await uploadToImageKit(verifyPhotoFile, `/shippingTickets/${verifyRequestId}/verification`);
+
+      const requestRef = doc(db, 'shippingSkidRequests', verifyRequestId);
+      await updateDoc(requestRef, {
+        ticketVerified: true,
+        ticketVerifiedPhotoUrl: url,
+        ticketVerifiedNote: verifyNote,
+        ticketVerifiedBy: currentUser.email,
+        ticketVerifiedAt: new Date(),
+      });
+
+      setSuccess('Ticket verified successfully');
+      setShowVerifyModal(false);
+      setVerifyRequestId(null);
+      setVerifyPhotoFile(null);
+      setVerifyNote('');
+      fetchRequests();
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      setError('Error verifying ticket: ' + err.message);
     } finally {
       setSubmitting(false);
     }
@@ -323,6 +431,14 @@ export default function ShippingSkidRequest() {
           End
         </button>
       )}
+      {!canManage && request.status === 'Completed' && !request.ticketVerified && (
+        <button
+          onClick={() => openVerifyModal(request.id)}
+          className="text-purple-600 hover:text-purple-800 font-medium px-2 py-1 rounded border border-purple-600 hover:bg-purple-50 transition-colors duration-200"
+        >
+          Verify Ticket
+        </button>
+      )}
       {canManage && (
         <>
           <button
@@ -341,6 +457,29 @@ export default function ShippingSkidRequest() {
       )}
     </div>
   );
+
+  const renderCellValue = (request, col) => {
+    if (col.key === 'ticketPhotoUrl') {
+      return request.ticketPhotoUrl ? (
+        <button onClick={() => openImagePreview(request.ticketPhotoUrl)} className="text-blue-600 hover:text-blue-800 underline">
+          View
+        </button>
+      ) : (
+        <span className="text-gray-400">-</span>
+      );
+    }
+    if (col.key === 'ticketVerified') {
+      return request.ticketVerified ? (
+        <button onClick={() => openImagePreview(request.ticketVerifiedPhotoUrl)} className="text-green-600 hover:text-green-800 font-medium underline">
+          ✓ Verified
+        </button>
+      ) : (
+        <span className="text-gray-400">-</span>
+      );
+    }
+    if (col.format) return col.format(request[col.key]);
+    return request[col.key] || '-';
+  };
 
   const renderSelectField = (label, name, options, values, onChange, required = false) => (
     <div>
@@ -481,7 +620,7 @@ export default function ShippingSkidRequest() {
                           {columns.slice(1).map((col) => (
                             <div key={col.key} className="flex gap-1">
                               <dt className="font-medium">{col.label}:</dt>
-                              <dd className="break-words">{col.format ? col.format(request[col.key]) : (request[col.key] || '-')}</dd>
+                              <dd className="break-words">{renderCellValue(request, col)}</dd>
                             </div>
                           ))}
                           <div className="flex gap-1">
@@ -514,7 +653,7 @@ export default function ShippingSkidRequest() {
                           <tr key={request.id} className={`${getRowColor(request)} transition-colors duration-150`}>
                             {columns.map((col) => (
                               <td key={col.key} className="px-3 py-3 text-sm text-gray-600 whitespace-nowrap">
-                                {col.format ? col.format(request[col.key]) : (request[col.key] || '-')}
+                                {renderCellValue(request, col)}
                               </td>
                             ))}
                             <td className="px-3 py-3 text-sm">
@@ -608,6 +747,18 @@ export default function ShippingSkidRequest() {
               {renderSelectField('Picking Driver', 'pickingDriver', PICKING_DRIVER_OPTIONS, formData, handleInputChange)}
               {renderSelectField('Trailer No.', 'trailerNo', TRAILER_OPTIONS, formData, handleInputChange)}
               {renderSelectField('Driver', 'driver', DRIVER_OPTIONS, formData, handleInputChange)}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Ticket Photo</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setTicketPhotoFile(e.target.files[0])}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {ticketPhotoFile && (
+                  <p className="text-xs text-gray-500 mt-1">Selected: {ticketPhotoFile.name}</p>
+                )}
+              </div>
 
               <div className="flex justify-end space-x-3 pt-4">
                 <button
@@ -739,6 +890,18 @@ export default function ShippingSkidRequest() {
               {renderSelectField('Picking Driver', 'pickingDriver', PICKING_DRIVER_OPTIONS, editFormData, handleEditInputChange)}
               {renderSelectField('Trailer No.', 'trailerNo', TRAILER_OPTIONS, editFormData, handleEditInputChange)}
               {renderSelectField('Driver', 'driver', DRIVER_OPTIONS, editFormData, handleEditInputChange)}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Ticket Photo</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setEditTicketPhotoFile(e.target.files[0])}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {editTicketPhotoFile && (
+                  <p className="text-xs text-gray-500 mt-1">New photo selected: {editTicketPhotoFile.name}</p>
+                )}
+              </div>
 
               <div className="flex justify-end space-x-3 pt-4">
                 <button
@@ -793,6 +956,83 @@ export default function ShippingSkidRequest() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showVerifyModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div className="bg-gradient-to-r from-purple-500 to-indigo-500 px-6 py-4 rounded-t-lg">
+              <h2 className="text-xl font-bold text-white">Verify Ticket</h2>
+            </div>
+            <form onSubmit={handleVerifyRequest} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Ticket Photo</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setVerifyPhotoFile(e.target.files[0])}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+                {verifyPhotoFile && (
+                  <p className="text-xs text-gray-500 mt-1">Selected: {verifyPhotoFile.name}</p>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Note</label>
+                <textarea
+                  value={verifyNote}
+                  onChange={(e) => setVerifyNote(e.target.value)}
+                  rows={3}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  placeholder="Notes about the ticket"
+                />
+              </div>
+              <div className="flex justify-end space-x-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowVerifyModal(false);
+                    setVerifyRequestId(null);
+                  }}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-md disabled:opacity-50"
+                >
+                  {submitting ? 'Uploading...' : 'Submit Verification'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showImagePreview && (
+        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
+          <div className="relative max-w-4xl max-h-screen mx-4 p-4">
+            <button
+              onClick={() => {
+                setShowImagePreview(false);
+                setPreviewImageUrl('');
+              }}
+              className="absolute top-2 right-2 z-10 bg-white rounded-full p-2 shadow-lg hover:bg-gray-100 transition-colors duration-200"
+            >
+              <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+            <img
+              src={previewImageUrl}
+              alt="Ticket"
+              className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+              style={{ maxHeight: 'calc(100vh - 2rem)' }}
+            />
           </div>
         </div>
       )}
