@@ -913,9 +913,13 @@ export default function JobLineupRequest() {
                           }
 
                           return (
-                            <tr 
-                              key={request.id} 
-                              className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-blue-50 transition-colors duration-150`}
+                            <tr
+                              key={request.id}
+                              className={`${
+                                request.status === 'Completed'
+                                  ? 'bg-green-100 hover:bg-green-200'
+                                  : `${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-blue-50`
+                              } transition-colors duration-150`}
                             >
                               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                 {request.machineName}
