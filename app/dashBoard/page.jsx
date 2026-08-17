@@ -36,6 +36,10 @@ export default function Dashboard() {
   const [showRemoveModal, setShowRemoveModal] = useState(false);
   const [showJobDataModal, setShowJobDataModal] = useState(false);
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
+  const [showResetPasswordModal, setShowResetPasswordModal] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
   const [inventoryPlaces, setInventoryPlaces] = useState([]);
   const [monthlyJobData, setMonthlyJobData] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState('');
@@ -300,6 +304,54 @@ export default function Dashboard() {
     return `${monthNames[parseInt(month) - 1]} ${year}`;
   };
 
+  // Users log in with made-up emails, so Firebase's email-link password reset
+  // can never reach them - this resets a password directly via the Admin SDK.
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+
+    if (resetNewPassword !== resetConfirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
+    if (resetNewPassword.length < 6) {
+      setError('Password should be at least 6 characters');
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const idToken = await currentUser.getIdToken();
+
+      const res = await fetch('/api/admin/reset-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ email: resetEmail, newPassword: resetNewPassword }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to reset password');
+      }
+
+      setSuccess(`Password updated for ${resetEmail}`);
+      setResetEmail('');
+      setResetNewPassword('');
+      setResetConfirmPassword('');
+      setShowResetPasswordModal(false);
+      setTimeout(() => setSuccess(''), 5000);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (!isAdmin) {
     return null;
   }
@@ -475,6 +527,27 @@ export default function Dashboard() {
                 >
                   <DatabaseIcon className="h-5 w-5 mr-2" />
                   View Monthly Data
+                </button>
+              </div>
+            </div>
+
+            {/* User Password Reset */}
+            <div className="bg-white rounded-lg shadow-lg border border-gray-200">
+              <div className="p-6 border-b border-gray-200">
+                <div className="flex items-center">
+                  <UsersIcon className="h-6 w-6 text-purple-600" />
+                  <h2 className="ml-3 text-xl font-semibold text-gray-900">Reset User Password</h2>
+                </div>
+                <p className="mt-2 text-gray-600">Users log in with made-up emails, so they can't use email-link recovery - set a new password for them directly here</p>
+              </div>
+
+              <div className="p-6">
+                <button
+                  onClick={() => setShowResetPasswordModal(true)}
+                  className="w-full flex items-center justify-center px-6 py-4 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors duration-200 shadow-md"
+                >
+                  <UsersIcon className="h-5 w-5 mr-2" />
+                  Reset a User's Password
                 </button>
               </div>
             </div>
@@ -828,6 +901,84 @@ export default function Dashboard() {
                   {submitting ? 'Deleting...' : 'Delete Month Data'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reset User Password Modal */}
+      {showResetPasswordModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-medium text-gray-900">Reset User Password</h3>
+                <button
+                  onClick={() => setShowResetPasswordModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <XIcon className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleResetPassword} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    User's Email (their login username)
+                  </label>
+                  <input
+                    type="email"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    placeholder="e.g. sharik@shipping.com"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    New Password
+                  </label>
+                  <input
+                    type="password"
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type="password"
+                    value={resetConfirmPassword}
+                    onChange={(e) => setResetConfirmPassword(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    required
+                  />
+                </div>
+
+                <div className="flex justify-end space-x-3 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPasswordModal(false)}
+                    className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-md disabled:opacity-50"
+                  >
+                    {submitting ? 'Saving...' : 'Reset Password'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

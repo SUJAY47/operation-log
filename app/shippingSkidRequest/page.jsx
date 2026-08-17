@@ -8,8 +8,8 @@ import Header from '../loggedIn/header/page';
 import Footer from '../loggedIn/footer/page';
 
 const METHOD_OPTIONS = ['Delivery', 'Transfer'];
-const PICKING_DRIVER_OPTIONS = ['Sharik', 'Raja', 'Owen'];
-const LOADING_DRIVER_OPTIONS = ['Sharik', 'Raja', 'Owen'];
+const PICKING_DRIVER_OPTIONS = ['Shariq', 'Raja', 'Owen'];
+const LOADING_DRIVER_OPTIONS = ['Shariq', 'Raja', 'Owen'];
 const DRIVER_OPTIONS = ['Lux', 'Mike', 'Xian'];
 const TRAILER_OPTIONS = ['#11', '#12', '#13', '#14'];
 
