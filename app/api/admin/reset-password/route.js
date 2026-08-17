@@ -34,7 +34,7 @@ export async function POST(request) {
 
     return Response.json({ success: true });
   } catch (err) {
-    console.error('Reset password error:', err.message);
+    console.error('Reset password error:', err);
 
     if (err.code === 'auth/user-not-found') {
       return Response.json({ error: 'No user found with that email' }, { status: 404 });
